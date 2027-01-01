@@ -75,7 +75,7 @@ Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Progra
 
 Das Projekt enthält einen Bauplan für GitHub (`.github/workflows/build-mac.yml`). Er läuft nur von Hand, nicht bei jedem Push. So wird nicht bei jeder Änderung eine neue Version veröffentlicht.
 
-1. Das Projekt liegt im privaten GitHub-Repository `eliaschankweiler/jahresplaner`.
+1. Das Projekt liegt im öffentlichen GitHub-Repository `eliaschankweiler/jahresplaner`.
 2. Auf GitHub den Reiter **Actions** öffnen.
 3. Den Workflow **Mac-App bauen** auswählen und auf **Run workflow** klicken.
 4. Nach etwa 5 Minuten erscheint unter **Artifacts** das Paket `Jahresplaner-macOS`. Es enthält beide `.dmg`-Dateien.
@@ -92,7 +92,12 @@ So kommt eine neue Version zu den Nutzern (nur wenn man wirklich veröffentliche
 3. Auf GitHub unter **Actions** den Workflow **Mac-App bauen** von Hand starten (**Run workflow**).
 4. GitHub Actions baut die App und legt ein Release `v1.0.4` mit den `.dmg`-Dateien an.
 
-Hinweis: Die Update-Prüfung in der App braucht ein **öffentliches** Repository und Internet. Das Repository ist jetzt privat. Deshalb meldet die installierte App beim Start „Update-Prüfung gerade nicht möglich". Neue Versionen holt man dann von Hand: die `.dmg`-Datei auf GitHub herunterladen (dafür bei GitHub anmelden) und die App im Programme-Ordner ersetzen. Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
+Hinweis: Die Update-Prüfung in der App braucht ein öffentliches Repository und Internet. Ohne Internet zeigt die App „Update-Prüfung gerade nicht möglich". Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
+
+## Lizenzen
+
+- Der eigene Code steht unter der MIT-Lizenz (siehe `LICENSE`).
+- Die Schriften Pixelify Sans und Press Start 2P stehen unter der SIL Open Font License. Die Lizenztexte liegen in `assets/fonts/`.
 
 ### Hinweis zur ersten Öffnung
 
