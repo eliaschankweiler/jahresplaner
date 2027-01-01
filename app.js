@@ -1089,6 +1089,53 @@
       typeof window.jahresplaner.searchPlace === 'function');
   }
 
+  // Browser-Vorschau: Dort gibt es die Desktop-Brücke nicht, also fragt die Seite Open-Meteo direkt.
+  function browserWeatherApi() {
+    const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+    const FORECAST = 'https://api.open-meteo.com/v1/forecast';
+    return {
+      searchPlace: function (query) {
+        const q = String(query || '').trim().slice(0, 60);
+        if (!q) return Promise.resolve({ ok: true, results: [] });
+        return fetch(GEO + '?name=' + encodeURIComponent(q) + '&count=6&language=de&format=json')
+          .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+          .then(function (data) {
+            const results = (Array.isArray(data.results) ? data.results : []).filter(function (r) {
+              return r && typeof r.name === 'string' && typeof r.latitude === 'number' && typeof r.longitude === 'number';
+            }).slice(0, 6).map(function (r) {
+              return {
+                name: r.name,
+                admin: typeof r.admin1 === 'string' ? r.admin1 : '',
+                country: typeof r.country === 'string' ? r.country : '',
+                latitude: r.latitude,
+                longitude: r.longitude
+              };
+            });
+            return { ok: true, results: results };
+          })
+          .catch(function () { return { ok: false, results: [] }; });
+      },
+      getWeather: function (lat, lon) {
+        const la = Number(lat);
+        const lo = Number(lon);
+        if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return Promise.resolve({ ok: false });
+        return fetch(FORECAST + '?latitude=' + la.toFixed(4) + '&longitude=' + lo.toFixed(4) +
+          '&current=temperature_2m,weather_code,is_day&timezone=auto')
+          .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+          .then(function (data) {
+            const cur = data && data.current;
+            if (!cur || typeof cur.temperature_2m !== 'number' || typeof cur.weather_code !== 'number') return { ok: false };
+            return { ok: true, temp: cur.temperature_2m, code: cur.weather_code, isDay: cur.is_day === 1 ? 1 : 0 };
+          })
+          .catch(function () { return { ok: false }; });
+      }
+    };
+  }
+
+  function weatherApi() {
+    return hasWeatherBridge() ? window.jahresplaner : browserWeatherApi();
+  }
+
   function wxKind(code) {
     const c = Number(code);
     if (c <= 1) return 'clear';
@@ -1248,12 +1295,6 @@
       applyWxTheme();
       return;
     }
-    if (!hasWeatherBridge()) {
-      weatherInfo.status = 'error';
-      updateWxUI();
-      applyWxTheme();
-      return;
-    }
     if (!force && wxFresh()) {
       weatherInfo.status = 'ok';
       updateWxUI();
@@ -1263,7 +1304,7 @@
     const p = state.place;
     weatherInfo.status = 'loading';
     updateWxUI();
-    window.jahresplaner.getWeather(p.latitude, p.longitude).then(function (res) {
+    weatherApi().getWeather(p.latitude, p.longitude).then(function (res) {
       // Ort kann sich während der Anfrage geändert haben.
       if (!state.place || state.place.latitude !== p.latitude || state.place.longitude !== p.longitude) return;
       if (res && res.ok) {
@@ -1321,14 +1362,9 @@
       input.focus();
       return;
     }
-    if (!hasWeatherBridge()) {
-      placeSearchState = 'error';
-      renderPlaceResults();
-      return;
-    }
     placeSearchState = 'loading';
     renderPlaceResults();
-    window.jahresplaner.searchPlace(q).then(function (res) {
+    weatherApi().searchPlace(q).then(function (res) {
       if (res && res.ok && Array.isArray(res.results) && res.results.length) {
         placeResults = res.results;
         placeSearchState = 'done';
@@ -1429,6 +1465,7 @@
     updateCatUI();
     syncUpdateCard();
     updateWxUI();
+    lastClock = '';
     updateClock();
   }
 
