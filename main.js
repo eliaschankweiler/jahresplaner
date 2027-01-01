@@ -110,6 +110,68 @@ function registerUpdateHandlers() {
   });
 }
 
+/* ---------- Wetter (Open-Meteo, kostenlos, ohne Konto) ---------- */
+const GEOCODE_API = 'https://geocoding-api.open-meteo.com/v1/search';
+const FORECAST_API = 'https://api.open-meteo.com/v1/forecast';
+
+async function searchPlace(query) {
+  const q = String(query || '').trim().slice(0, 60);
+  if (!q) return { ok: true, results: [] };
+  try {
+    const url = GEOCODE_API + '?name=' + encodeURIComponent(q) + '&count=6&language=de&format=json';
+    const res = await net.fetch(url, {
+      headers: { 'User-Agent': 'Jahresplaner' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { ok: false, results: [] };
+    const data = await res.json();
+    const results = (Array.isArray(data.results) ? data.results : []).filter(function (r) {
+      return r && typeof r.name === 'string' && typeof r.latitude === 'number' && typeof r.longitude === 'number';
+    }).slice(0, 6).map(function (r) {
+      return {
+        name: r.name,
+        admin: typeof r.admin1 === 'string' ? r.admin1 : '',
+        country: typeof r.country === 'string' ? r.country : '',
+        latitude: r.latitude,
+        longitude: r.longitude
+      };
+    });
+    return { ok: true, results: results };
+  } catch (err) {
+    return { ok: false, results: [] };
+  }
+}
+
+async function fetchWeather(lat, lon) {
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return { ok: false };
+  try {
+    const url = FORECAST_API + '?latitude=' + la.toFixed(4) + '&longitude=' + lo.toFixed(4) +
+      '&current=temperature_2m,weather_code,is_day&timezone=auto';
+    const res = await net.fetch(url, {
+      headers: { 'User-Agent': 'Jahresplaner' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    const cur = data && data.current;
+    if (!cur || typeof cur.temperature_2m !== 'number' || typeof cur.weather_code !== 'number') return { ok: false };
+    return { ok: true, temp: cur.temperature_2m, code: cur.weather_code, isDay: cur.is_day === 1 ? 1 : 0 };
+  } catch (err) {
+    return { ok: false };
+  }
+}
+
+function registerWeatherHandlers() {
+  ipcMain.handle('weather:search', function (ev, query) {
+    return searchPlace(query);
+  });
+  ipcMain.handle('weather:get', function (ev, lat, lon) {
+    return fetchWeather(lat, lon);
+  });
+}
+
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -178,6 +240,11 @@ function runSmokeTest() {
     out.fontBody = document.fonts.check('16px "Pixelify Sans"');
     out.fontHead = document.fonts.check('16px "Press Start 2P"');
     out.updateApi = !!(window.jahresplaner && typeof window.jahresplaner.checkUpdate === 'function');
+    out.wxApi = !!(window.jahresplaner && typeof window.jahresplaner.getWeather === 'function' && typeof window.jahresplaner.searchPlace === 'function');
+    out.clockText = (document.getElementById('clock-time') || {}).textContent || '';
+    out.clock = out.clockText.length === 5 && out.clockText.charAt(2) === ':' &&
+      out.clockText.replace(':', '').split('').every(function (c) { return c >= '0' && c <= '9'; });
+    out.wxCard = !!document.getElementById('wx-card') && !!document.getElementById('wx-hint');
     const periodEl = document.getElementById('period-label');
     out.period = periodEl ? periodEl.textContent : '';
     out.noSubtitle = document.querySelector('.brand .sub') === null;
@@ -207,6 +274,8 @@ function runSmokeTest() {
     // Anpassen
     document.querySelector('[data-action=open-customize]').click();
     out.modal = !!document.querySelector('.modal');
+    out.placeInput = !!document.getElementById('place-input');
+    out.wxBgToggle = !!document.querySelector('[data-wx-bg]');
     document.querySelector('[data-action=set-fur][data-id=grau]').click();
     stored = JSON.parse(localStorage.getItem('jahresplaner-v1'));
     out.fur = stored.cat.fur;
@@ -261,6 +330,7 @@ function runSmokeTest() {
       out.modal && out.fur === 'grau' && out.bg === '#d6ebd9' && out.name === 'Tiger' &&
       out.renamedStatus && out.buyDisabled && out.modalClosed &&
       out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead && out.updateApi &&
+      out.wxApi && out.clock && out.wxCard && out.placeInput && out.wxBgToggle &&
       out.noSubtitle && out.period.indexOf('2027') >= 0 && out.period.indexOf('Unialltag') < 0 &&
       out.timeDisabled && out.multiEnd && out.multiAllDay && out.multiChips === 3 && out.multiMeta && out.midHasEntry && out.weekHasMulti;
     return out;
@@ -343,6 +413,7 @@ function runSmokeTest() {
 app.whenReady().then(() => {
   buildMenu();
   registerUpdateHandlers();
+  registerWeatherHandlers();
   if (SMOKE) {
     runSmokeTest();
     return;

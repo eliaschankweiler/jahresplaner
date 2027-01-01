@@ -104,6 +104,9 @@
       view: 'month',
       cursor: t,
       selected: t,
+      place: null,
+      wxBg: true,
+      wx: null,
       showCustomize: false
     };
   }
@@ -183,6 +186,38 @@
     return c;
   }
 
+  // Ort für die Wetteranzeige: Name und Koordinaten, sonst nichts.
+  function validPlace(p) {
+    if (!p || typeof p !== 'object') return null;
+    if (typeof p.name !== 'string' || !p.name.trim()) return null;
+    const lat = Number(p.latitude);
+    const lon = Number(p.longitude);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return {
+      name: p.name.trim().slice(0, 60),
+      admin: typeof p.admin === 'string' ? p.admin.trim().slice(0, 60) : '',
+      country: typeof p.country === 'string' ? p.country.trim().slice(0, 60) : '',
+      latitude: lat,
+      longitude: lon
+    };
+  }
+
+  // Zwischengespeichertes Wetter (damit es auch ohne Internet kurz sichtbar bleibt).
+  function validWx(w, place) {
+    if (!w || typeof w !== 'object' || !place) return null;
+    if (typeof w.temp !== 'number' || !isFinite(w.temp)) return null;
+    if (typeof w.code !== 'number' || !isFinite(w.code)) return null;
+    if (typeof w.at !== 'number' || !isFinite(w.at)) return null;
+    return {
+      temp: w.temp,
+      code: w.code,
+      isDay: w.isDay === 1 ? 1 : 0,
+      at: w.at,
+      latitude: place.latitude,
+      longitude: place.longitude
+    };
+  }
+
   function load() {
     const d = defaultState();
     try {
@@ -190,6 +225,7 @@
       if (!raw) return d;
       const s = JSON.parse(raw);
       const cats = validCategories(s.categories);
+      const place = validPlace(s.place);
       const st = {
         entries: Array.isArray(s.entries) ? s.entries.filter(validEntry).map(normEntry) : [],
         categories: cats.length ? cats : d.categories,
@@ -198,6 +234,9 @@
         view: ['week', 'month', 'year'].indexOf(s.view) >= 0 ? s.view : 'month',
         cursor: isYmd(s.cursor) ? s.cursor : d.cursor,
         selected: isYmd(s.selected) ? s.selected : d.selected,
+        place: place,
+        wxBg: s.wxBg !== false,
+        wx: place ? validWx(s.wx, place) : null,
         showCustomize: false
       };
       return st;
@@ -217,7 +256,10 @@
         cat: state.cat,
         view: state.view,
         cursor: state.cursor,
-        selected: state.selected
+        selected: state.selected,
+        place: state.place,
+        wxBg: state.wxBg,
+        wx: state.wx
       }));
     } catch (err) { /* Speicher nicht verfügbar: App läuft trotzdem */ }
   }
@@ -524,6 +566,7 @@
     const now = Date.now();
     drawCat(now);
     updateCatUI();
+    updateClock();
   }
 
   /* ============================================================
@@ -759,6 +802,10 @@
       '</section>';
   }
 
+  function placeLabel(p) {
+    return p.name + (p.admin ? ', ' + p.admin : '') + (p.country ? ', ' + p.country : '');
+  }
+
   function customizeDialog() {
     const c = state.cat;
 
@@ -813,6 +860,18 @@
             '<h3>Zubehör <span class="coinbalance">' + c.coins + ' 🪙</span></h3>' +
             '<p class="catpad">Entspannt: Jede Woche mit ' + STREAK_DAYS + ' Füttertagen bringt 1 Münze. Diese Woche: ' + Math.min(STREAK_DAYS, weekFeedCount()) + ' von ' + STREAK_DAYS + ' Tagen.</p>' +
             '<ul class="acclist">' + accRows + '</ul>' +
+          '</section>' +
+          '<section class="custom-sec">' +
+            '<h3>Ort &amp; Wetter</h3>' +
+            '<p class="catpad">Für die Wetteranzeige fragt die App Open-Meteo nach dem Wetter für diesen Ort. Es werden keine Daten gespeichert.</p>' +
+            '<div class="placesearch">' +
+              '<input type="text" id="place-input" maxlength="60" placeholder="Stadt, z. B. Berlin" aria-label="Ort suchen" value="' + esc(state.place ? state.place.name : '') + '">' +
+              '<button type="button" class="pbtn" data-action="search-place">Suchen</button>' +
+            '</div>' +
+            '<div id="place-results" class="placeresults"></div>' +
+            '<p class="placecurrent">' + (state.place ? 'Gewählt: ' + esc(placeLabel(state.place)) : 'Noch kein Ort gewählt.') + '</p>' +
+            (state.place ? '<button type="button" class="pbtn" data-action="remove-place">Ort entfernen</button>' : '') +
+            '<label class="check wxcheck"><input type="checkbox" data-wx-bg' + (state.wxBg ? ' checked' : '') + '> Wetter als Hintergrund</label>' +
           '</section>' +
           '<section class="custom-sec">' +
             '<h3>Planer</h3>' +
@@ -889,13 +948,462 @@
     setTimeout(checkForUpdate, 1500);
   }
 
+  /* ============================================================
+     Uhrzeit und Wetter
+     Wetter nur in der Desktop-App: main.js fragt Open-Meteo.
+     ============================================================ */
+  const WX_LABELS = {
+    clear: 'Klar', partly: 'Leicht bewölkt', cloud: 'Bewölkt', fog: 'Nebel',
+    rain: 'Regen', snow: 'Schnee', storm: 'Gewitter'
+  };
+
+  const WX_PALETTE = { y: '#f0c04a', w: '#ffffff', g: '#c9d4de', b: '#5fa8d3', m: '#f5e6a8' };
+
+  const WX_SUN = [
+    '......yy......',
+    '..y...yy...y..',
+    '...yy.yyyy.yy.',
+    '....yyyyyyyy..',
+    '...yyyyyyyyyy.',
+    '.yyyyyyyyyyyy.',
+    '.yyyyyyyyyyyy.',
+    '..yyyyyyyyyy..',
+    '...yyyyyyyy...',
+    '....yyyyyy....',
+    '...yy.yyyy.yy.',
+    '..y...yy...y..',
+    '......yy......',
+    '..............'
+  ];
+
+  const WX_MOON = [
+    '.....mmmm.....',
+    '...mmmmm......',
+    '..mmm.mm......',
+    '..mmm.........',
+    '.mmm..........',
+    '.mmm..........',
+    '.mmm..........',
+    '..mmm.........',
+    '..mmm..mm.....',
+    '...mmm.mmm....',
+    '....mmmmmm....',
+    '.....mmmm.....',
+    '..............',
+    '..............'
+  ];
+
+  const WX_CLOUD = [
+    '..............',
+    '..............',
+    '.....wwww.....',
+    '...wwwwwwww...',
+    '..wwwwwwwwww..',
+    '.wwwwwwwwwwww.',
+    'wwwwwwwwwwwwww',
+    'wwwwwwwwwwwwww',
+    '.gggggggggggg.',
+    '..gggggggggg..',
+    '..............',
+    '..............',
+    '..............',
+    '..............'
+  ];
+
+  const WX_FOG = [
+    '..............',
+    '..............',
+    '..gggggggggg..',
+    '..gggggggggg..',
+    '..............',
+    '....gggggggg..',
+    '....gggggggg..',
+    '..............',
+    '..gggggggggg..',
+    '..gggggggggg..',
+    '..............',
+    '....gggggggg..',
+    '....gggggggg..',
+    '..............'
+  ];
+
+  const WX_RAIN = [
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '...b..b..b..b.',
+    '.....b..b..b..',
+    '...b..b..b..b.',
+    '.....b..b..b..',
+    '...b..b..b..b.',
+    '..............'
+  ];
+
+  const WX_SNOW = [
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '...w..w..w..w.',
+    '..............',
+    '.....w..w..w..',
+    '..............',
+    '...w..w..w..w.',
+    '..............'
+  ];
+
+  const WX_BOLT = [
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '..............',
+    '.......yy.....',
+    '......yy......',
+    '.....yy.......',
+    '....yyyyy.....',
+    '......yy......',
+    '.....yy.......'
+  ];
+
+  const weatherInfo = { status: 'idle' };
+  const WX_TTL_MS = 20 * 60 * 1000;
+  let placeResults = [];
+  let placeSearchState = 'idle'; // idle | loading | done | none | error
+
+  function hasWeatherBridge() {
+    return !!(window.jahresplaner &&
+      typeof window.jahresplaner.getWeather === 'function' &&
+      typeof window.jahresplaner.searchPlace === 'function');
+  }
+
+  function wxKind(code) {
+    const c = Number(code);
+    if (c <= 1) return 'clear';
+    if (c === 2) return 'partly';
+    if (c === 3) return 'cloud';
+    if (c === 45 || c === 48) return 'fog';
+    if (c >= 51 && c <= 57) return 'rain';
+    if (c >= 61 && c <= 67) return 'rain';
+    if (c >= 71 && c <= 77) return 'snow';
+    if (c >= 80 && c <= 82) return 'rain';
+    if (c === 85 || c === 86) return 'snow';
+    if (c >= 95) return 'storm';
+    return 'cloud';
+  }
+
+  function wxLabel(code) {
+    if (code >= 51 && code <= 57) return 'Nieselregen';
+    if (code === 80 || code === 81 || code === 82) return 'Regenschauer';
+    if (code === 85 || code === 86) return 'Schneeschauer';
+    return WX_LABELS[wxKind(code)] || 'Wetter';
+  }
+
+  function drawWxIcon() {
+    const canvas = document.getElementById('wx-icon');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const wx = state.wx;
+    if (!wx) return;
+    const kind = wxKind(wx.code);
+    const night = wx.isDay !== 1;
+    const S = 4;
+    const G = 14;
+
+    function layer(rows, ox, oy) {
+      for (let y = 0; y < rows.length; y++) {
+        const row = rows[y];
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          const px = x + ox;
+          const py = y + oy;
+          if (px < 0 || px >= G || py < 0 || py >= G) continue;
+          ctx.fillStyle = WX_PALETTE[ch] || '#000';
+          ctx.fillRect(px * S, py * S, S, S);
+        }
+      }
+    }
+
+    if (kind === 'clear') { layer(night ? WX_MOON : WX_SUN, 0, 0); return; }
+    if (kind === 'partly') {
+      layer(night ? WX_MOON : WX_SUN, night ? 0 : -1, -3);
+      layer(WX_CLOUD, 0, 1);
+      return;
+    }
+    if (kind === 'cloud') { layer(WX_CLOUD, 0, 0); return; }
+    if (kind === 'fog') { layer(WX_FOG, 0, 0); return; }
+    if (kind === 'rain') { layer(WX_CLOUD, 0, -2); layer(WX_RAIN, 0, 0); return; }
+    if (kind === 'snow') { layer(WX_CLOUD, 0, -2); layer(WX_SNOW, 0, 0); return; }
+    if (kind === 'storm') { layer(WX_CLOUD, 0, -2); layer(WX_BOLT, 0, 0); return; }
+    layer(WX_CLOUD, 0, 0);
+  }
+
+  function weatherCard() {
+    return '<section class="card wxcard" id="wx-card" aria-label="Wetter">' +
+      '<canvas id="wx-icon" width="56" height="56" aria-hidden="true" hidden></canvas>' +
+      '<div class="wxinfo">' +
+        '<p class="wxtemp" id="wx-temp" hidden></p>' +
+        '<p class="wxlabel" id="wx-label" hidden></p>' +
+        '<p class="wxplace" id="wx-place" hidden></p>' +
+        '<p class="wxhint" id="wx-hint">Ort in „Anpassen“ wählen, dann erscheint hier das Wetter.</p>' +
+      '</div>' +
+      '</section>';
+  }
+
+  function updateWxUI() {
+    const temp = document.getElementById('wx-temp');
+    const label = document.getElementById('wx-label');
+    const placeEl = document.getElementById('wx-place');
+    const icon = document.getElementById('wx-icon');
+    const hint = document.getElementById('wx-hint');
+    if (!temp || !label || !placeEl || !icon || !hint) return;
+    const wx = state.wx;
+
+    if (!state.place) {
+      icon.hidden = true;
+      temp.hidden = true;
+      label.hidden = true;
+      placeEl.hidden = true;
+      hint.hidden = false;
+      hint.textContent = 'Ort in „Anpassen“ wählen, dann erscheint hier das Wetter.';
+      return;
+    }
+
+    placeEl.hidden = false;
+    placeEl.textContent = state.place.name + (state.place.admin ? ', ' + state.place.admin : '');
+
+    if (weatherInfo.status === 'loading' && !wx) {
+      icon.hidden = true;
+      temp.hidden = true;
+      label.hidden = false;
+      label.textContent = 'Wetter wird geladen …';
+      hint.hidden = true;
+      return;
+    }
+    if (weatherInfo.status === 'error' && !wx) {
+      icon.hidden = true;
+      temp.hidden = true;
+      label.hidden = false;
+      label.textContent = 'Wetter gerade nicht möglich.';
+      hint.hidden = true;
+      return;
+    }
+    if (!wx) {
+      icon.hidden = true;
+      temp.hidden = true;
+      label.hidden = false;
+      label.textContent = 'Wetter wird geladen …';
+      hint.hidden = true;
+      return;
+    }
+
+    icon.hidden = false;
+    temp.hidden = false;
+    label.hidden = false;
+    hint.hidden = true;
+    temp.textContent = Math.round(wx.temp) + ' °C';
+    label.textContent = wxLabel(wx.code) + (weatherInfo.status === 'error' ? ' · gerade offline' : '');
+    drawWxIcon();
+  }
+
+  // Hintergrund nach Wetter und Tageszeit färben.
+  function applyWxTheme() {
+    const body = document.body;
+    const wx = state.wx;
+    if (state.wxBg && state.place && wx) {
+      body.dataset.wx = wxKind(wx.code);
+      body.dataset.daynight = wx.isDay === 1 ? 'day' : 'night';
+    } else {
+      delete body.dataset.wx;
+      delete body.dataset.daynight;
+    }
+  }
+
+  function wxFresh() {
+    const w = state.wx;
+    const p = state.place;
+    return !!(w && p && w.latitude === p.latitude && w.longitude === p.longitude &&
+      Date.now() - w.at < WX_TTL_MS);
+  }
+
+  function fetchWeather(force) {
+    if (!state.place) {
+      weatherInfo.status = 'idle';
+      updateWxUI();
+      applyWxTheme();
+      return;
+    }
+    if (!hasWeatherBridge()) {
+      weatherInfo.status = 'error';
+      updateWxUI();
+      applyWxTheme();
+      return;
+    }
+    if (!force && wxFresh()) {
+      weatherInfo.status = 'ok';
+      updateWxUI();
+      applyWxTheme();
+      return;
+    }
+    const p = state.place;
+    weatherInfo.status = 'loading';
+    updateWxUI();
+    window.jahresplaner.getWeather(p.latitude, p.longitude).then(function (res) {
+      // Ort kann sich während der Anfrage geändert haben.
+      if (!state.place || state.place.latitude !== p.latitude || state.place.longitude !== p.longitude) return;
+      if (res && res.ok) {
+        state.wx = {
+          temp: res.temp,
+          code: res.code,
+          isDay: res.isDay === 1 ? 1 : 0,
+          at: Date.now(),
+          latitude: p.latitude,
+          longitude: p.longitude
+        };
+        weatherInfo.status = 'ok';
+        save();
+      } else {
+        weatherInfo.status = 'error';
+      }
+      updateWxUI();
+      applyWxTheme();
+    }).catch(function () {
+      weatherInfo.status = 'error';
+      updateWxUI();
+      applyWxTheme();
+    });
+  }
+
+  function renderPlaceResults() {
+    const box = document.getElementById('place-results');
+    if (!box) return;
+    if (placeSearchState === 'loading') {
+      box.innerHTML = '<p class="catpad">Suche …</p>';
+      return;
+    }
+    if (placeSearchState === 'error') {
+      box.innerHTML = '<p class="catpad">Suche gerade nicht möglich. Dafür braucht die App Internet.</p>';
+      return;
+    }
+    if (placeSearchState === 'none') {
+      box.innerHTML = '<p class="catpad">Kein Ort gefunden. Andere Schreibweise probieren.</p>';
+      return;
+    }
+    if (!placeResults.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = '<ul class="placeresultlist">' + placeResults.map(function (p, i) {
+      return '<li><button type="button" class="pbtn placeresult" data-action="pick-place" data-idx="' + i + '">' + esc(placeLabel(p)) + '</button></li>';
+    }).join('') + '</ul>';
+  }
+
+  function searchPlace() {
+    const input = document.getElementById('place-input');
+    if (!input) return;
+    const q = input.value.trim();
+    if (!q) {
+      input.focus();
+      return;
+    }
+    if (!hasWeatherBridge()) {
+      placeSearchState = 'error';
+      renderPlaceResults();
+      return;
+    }
+    placeSearchState = 'loading';
+    renderPlaceResults();
+    window.jahresplaner.searchPlace(q).then(function (res) {
+      if (res && res.ok && Array.isArray(res.results) && res.results.length) {
+        placeResults = res.results;
+        placeSearchState = 'done';
+      } else if (res && res.ok) {
+        placeResults = [];
+        placeSearchState = 'none';
+      } else {
+        placeSearchState = 'error';
+      }
+      renderPlaceResults();
+    }).catch(function () {
+      placeSearchState = 'error';
+      renderPlaceResults();
+    });
+  }
+
+  function pickPlace(idx) {
+    const place = validPlace(placeResults[idx]);
+    if (!place) return;
+    state.place = place;
+    state.wx = null;
+    weatherInfo.status = 'idle';
+    placeResults = [];
+    placeSearchState = 'idle';
+    save();
+    render();
+    fetchWeather(true);
+  }
+
+  function removePlace() {
+    state.place = null;
+    state.wx = null;
+    weatherInfo.status = 'idle';
+    placeResults = [];
+    placeSearchState = 'idle';
+    save();
+    render();
+    applyWxTheme();
+  }
+
+  function initWeather() {
+    if (state.place && state.wx) weatherInfo.status = 'ok';
+    else if (state.place) weatherInfo.status = 'loading';
+    updateWxUI();
+    applyWxTheme();
+    if (state.place) fetchWeather(false);
+    setInterval(function () {
+      if (state.place) fetchWeather(false);
+    }, WX_TTL_MS);
+  }
+
+  let lastClock = '';
+  function updateClock() {
+    const timeEl = document.getElementById('clock-time');
+    const dateEl = document.getElementById('clock-date');
+    if (!timeEl || !dateEl) return;
+    const now = new Date();
+    const time = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    const date = WEEKDAYS[(now.getDay() + 6) % 7] + ', ' + now.getDate() + '. ' + MONTHS[now.getMonth()];
+    const key = time + '|' + date;
+    if (key === lastClock) return;
+    lastClock = key;
+    timeEl.textContent = time;
+    dateEl.textContent = date;
+  }
+
   function render() {
     document.documentElement.style.setProperty('--bg', state.bg);
+    applyWxTheme();
     const label = headerLabel();
     app.innerHTML =
       '<header class="topbar">' +
         '<div class="brand"><h1>Jahresplaner</h1><p class="period" id="period-label">' + esc(label) + '</p></div>' +
         '<div class="controls">' +
+          '<div class="clock" aria-label="Uhrzeit und Datum"><span id="clock-time">--:--</span><span id="clock-date"></span></div>' +
           '<div class="viewswitch" role="group" aria-label="Ansicht">' +
             ['week', 'month', 'year'].map(function (v) {
               const name = v === 'week' ? 'Woche' : v === 'month' ? 'Monat' : 'Jahr';
@@ -914,12 +1422,14 @@
         '<section class="card calendar" aria-label="Kalender">' +
           (state.view === 'month' ? monthView() : state.view === 'week' ? weekView() : yearView()) +
         '</section>' +
-        '<aside class="sidebar">' + catCard() + dayPanel() + categoryCard() + updateCard() + '</aside>' +
+        '<aside class="sidebar">' + catCard() + weatherCard() + dayPanel() + categoryCard() + updateCard() + '</aside>' +
       '</main>' +
       (state.showCustomize ? customizeDialog() : '');
 
     updateCatUI();
     syncUpdateCard();
+    updateWxUI();
+    updateClock();
   }
 
   /* ============================================================
@@ -1076,6 +1586,12 @@
       checkForUpdate();
     } else if (a === 'download-update') {
       if (updateInfo.url) window.jahresplaner.openDownload(updateInfo.url);
+    } else if (a === 'search-place') {
+      searchPlace();
+    } else if (a === 'pick-place') {
+      pickPlace(Number(el.dataset.idx));
+    } else if (a === 'remove-place') {
+      removePlace();
     }
   });
 
@@ -1093,6 +1609,10 @@
     if (ev.key === 'Escape' && state.showCustomize) {
       state.showCustomize = false;
       render();
+    }
+    if (ev.key === 'Enter' && ev.target && ev.target.id === 'place-input') {
+      ev.preventDefault();
+      searchPlace();
     }
   });
 
@@ -1151,6 +1671,13 @@
         endEl.min = dateEl.value;
         if (endEl.value && endEl.value < dateEl.value) endEl.value = dateEl.value;
       }
+      return;
+    }
+    const wxBgEl = ev.target.closest('[data-wx-bg]');
+    if (wxBgEl) {
+      state.wxBg = !!wxBgEl.checked;
+      save();
+      applyWxTheme();
       return;
     }
     const bgEl = ev.target.closest('[data-bg-color]');
@@ -1232,4 +1759,5 @@
   tick();
   setInterval(tick, 120);
   initUpdateCheck();
+  initWeather();
 })();

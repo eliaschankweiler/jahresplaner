@@ -12,8 +12,13 @@ Die App ist eine kleine Desktop-App (Electron) für macOS und Windows. Die Oberf
 - **Bereiche bearbeitbar:** Im Kasten „Bereiche" rechts unten kann man Bereiche umbenennen, umfärben, löschen und neue anlegen. Der letzte Bereich lässt sich nicht löschen. Wird ein Bereich gelöscht, wandern seine Einträge in den ersten Bereich.
 - **Tagesplan:** Rechts stehen die Einträge des gewählten Tages und das Formular für neue Einträge.
 - **Mausi:** Die Katze hat eine Sättigung, die mit der Zeit sinkt (4 Punkte pro Stunde). **Jedes** abgehakte ToDo gibt 25 Punkte und macht Mausi glücklich (sie hüpft mit Herzchen). Unter 35 hat Mausi großen Hunger.
+- **Uhrzeit und Wetter:** Oben rechts stehen Uhrzeit und Datum. Im Kasten „Wetter“ rechts steht das Wetter für einen Ort, den man unter **Anpassen → Ort & Wetter** sucht. Der Hintergrund wechselt passend zum Wetter und zur Tageszeit (Sonne, Wolken, Regen, Schnee, Gewitter, Nacht). Der Schalter „Wetter als Hintergrund“ schaltet das aus; dann gilt wieder die eigene Hintergrundfarbe.
 
-Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es gibt kein Konto und kein Internet nötig. Nur die Update-Prüfung fragt bei GitHub nach, ob es eine neue Version gibt.
+Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es gibt kein Konto und kein Internet nötig. Nur die Update-Prüfung fragt bei GitHub nach, ob es eine neue Version gibt, und die Wetteranzeige fragt beim Anbieter Open-Meteo nach dem Wetter für den gewählten Ort.
+
+## Datenschutz beim Wetter
+
+Für das Wetter fragt die App den kostenlosen Dienst **Open-Meteo** (open-meteo.com) nach dem Wetter für den Ort, den man selbst gewählt hat. Dabei werden nur die Koordinaten dieses Ortes gesendet, kein Name, keine Kennung und kein Standort des Geräts. Die Antwort wird nur lokal gespeichert. Ohne Ort oder ohne Internet läuft die App normal weiter und zeigt kein Wetter. Die Uhrzeit kommt von der Systemuhr.
 
 ## Projektstruktur
 
