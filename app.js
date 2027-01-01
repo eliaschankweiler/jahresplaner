@@ -1,0 +1,1090 @@
+(function () {
+  'use strict';
+
+  /* ============================================================
+     Daten & Helfer
+     ============================================================ */
+  const STORE_KEY = 'jahresplaner-v1';
+
+  const DEFAULT_CATEGORIES = [
+    { id: 'uni',    label: 'Uni',    color: '#6f9fd8' },
+    { id: 'lernen', label: 'Lernen', color: '#a98bd6' },
+    { id: 'abgabe', label: 'Abgabe', color: '#e2725b' },
+    { id: 'privat', label: 'Privat', color: '#7fb069' },
+    { id: 'termin', label: 'Termin', color: '#d39b2a' }
+  ];
+
+  const BG_PRESETS = [
+    { id: 'creme',    label: 'Creme',    color: '#f3e3c3' },
+    { id: 'minze',    label: 'Minze',    color: '#d6ebd9' },
+    { id: 'rose',     label: 'Rosé',     color: '#f5dbe0' },
+    { id: 'lavendel', label: 'Lavendel', color: '#e2daf0' },
+    { id: 'himmel',   label: 'Himmel',   color: '#d5e6f2' },
+    { id: 'apfel',    label: 'Apfel',    color: '#e3edc9' }
+  ];
+
+  const FUR_PRESETS = [
+    { id: 'orange',  label: 'Orange',  base: '#e6a15c', stripe: '#c07a3a', light: '#f6d7a9' },
+    { id: 'grau',    label: 'Grau',    base: '#a9a9b3', stripe: '#7c7c8a', light: '#e4e4ec' },
+    { id: 'schwarz', label: 'Schwarz', base: '#5a5049', stripe: '#3a322c', light: '#9c9088' },
+    { id: 'braun',   label: 'Braun',   base: '#b07a4f', stripe: '#86573a', light: '#e8c7a0' },
+    { id: 'creme',   label: 'Creme',   base: '#f0dcc0', stripe: '#d3b58f', light: '#fff6e8' },
+    { id: 'rosa',    label: 'Rosé',    base: '#e8a8b0', stripe: '#c9808c', light: '#fbe0e4' }
+  ];
+
+  const EYE_PRESETS = [
+    { id: 'gruen', label: 'Grün', color: '#7fbf4d' },
+    { id: 'gold',  label: 'Gold', color: '#e3b23c' },
+    { id: 'blau',  label: 'Blau', color: '#5fa8d3' }
+  ];
+
+  const SLOT_LABELS = { hat: 'Kopf', schal: 'Hals', brille: 'Gesicht' };
+
+  const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseYmd(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+  function todayYmd() { return ymd(new Date()); }
+  function startOfWeek(s) {
+    const d = parseYmd(s);
+    const wd = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - wd);
+    return ymd(d);
+  }
+  function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+  function isYmd(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+  function isHex(s) { return typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s); }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function tint(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function findCat(id) {
+    return state.categories.find(function (c) { return c.id === id; }) || null;
+  }
+  function catOf(e) {
+    return findCat(e.category) || state.categories[0] || DEFAULT_CATEGORIES[0];
+  }
+  function catName() {
+    return (state.cat && typeof state.cat.name === 'string' && state.cat.name.trim()) ? state.cat.name : 'Mausi';
+  }
+
+  /* ============================================================
+     Zustand
+     ============================================================ */
+  function defaultState() {
+    const t = todayYmd();
+    return {
+      entries: [],
+      categories: DEFAULT_CATEGORIES.map(function (c) { return Object.assign({}, c); }),
+      bg: '#f3e3c3',
+      cat: {
+        name: 'Mausi',
+        fur: 'orange',
+        eyes: 'gruen',
+        sat: 100,
+        lastFedAt: Date.now(),
+        celebrateUntil: 0,
+        coins: 0,
+        feedDays: [],
+        awardedWeeks: [],
+        unlocked: [],
+        equipped: { hat: null, schal: null, brille: null },
+        coinBannerUntil: 0
+      },
+      view: 'month',
+      cursor: t,
+      selected: t,
+      showCustomize: false
+    };
+  }
+
+  function validEntry(e) {
+    return e && typeof e === 'object' && typeof e.id === 'string' && isYmd(e.date) &&
+      typeof e.title === 'string' && e.title.length > 0;
+  }
+
+  function validCategories(list) {
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach(function (c) {
+      if (c && typeof c.id === 'string' && c.id &&
+          typeof c.label === 'string' && c.label.trim() &&
+          typeof c.color === 'string' && isHex(c.color)) {
+        out.push({ id: c.id, label: c.label.trim().slice(0, 24), color: c.color.toLowerCase() });
+      }
+    });
+    return out;
+  }
+
+  function validCat(raw, d) {
+    const c = Object.assign({}, d.cat, { equipped: { hat: null, schal: null, brille: null } });
+    if (!raw || typeof raw !== 'object') return c;
+    if (typeof raw.name === 'string' && raw.name.trim()) c.name = raw.name.trim().slice(0, 16);
+    if (FUR_PRESETS.some(function (p) { return p.id === raw.fur; })) c.fur = raw.fur;
+    if (EYE_PRESETS.some(function (p) { return p.id === raw.eyes; })) c.eyes = raw.eyes;
+    if (typeof raw.sat === 'number' && isFinite(raw.sat)) c.sat = Math.max(0, Math.min(100, raw.sat));
+    if (typeof raw.lastFedAt === 'number' && isFinite(raw.lastFedAt)) c.lastFedAt = raw.lastFedAt;
+    if (typeof raw.celebrateUntil === 'number' && isFinite(raw.celebrateUntil)) c.celebrateUntil = raw.celebrateUntil;
+    if (typeof raw.coinBannerUntil === 'number' && isFinite(raw.coinBannerUntil)) c.coinBannerUntil = raw.coinBannerUntil;
+    if (typeof raw.coins === 'number' && isFinite(raw.coins) && raw.coins >= 0) c.coins = Math.floor(raw.coins);
+    if (Array.isArray(raw.feedDays)) c.feedDays = raw.feedDays.filter(isYmd).slice(-90);
+    if (Array.isArray(raw.awardedWeeks)) c.awardedWeeks = raw.awardedWeeks.filter(isYmd).slice(-60);
+    if (Array.isArray(raw.unlocked)) {
+      c.unlocked = raw.unlocked.filter(function (id) {
+        return ACCESSORIES.some(function (a) { return a.id === id; });
+      });
+    }
+    if (raw.equipped && typeof raw.equipped === 'object') {
+      Object.keys(c.equipped).forEach(function (slot) {
+        const id = raw.equipped[slot];
+        if (id && c.unlocked.indexOf(id) >= 0 &&
+            ACCESSORIES.some(function (a) { return a.id === id && a.slot === slot; })) {
+          c.equipped[slot] = id;
+        }
+      });
+    }
+    return c;
+  }
+
+  function load() {
+    const d = defaultState();
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return d;
+      const s = JSON.parse(raw);
+      const cats = validCategories(s.categories);
+      const st = {
+        entries: Array.isArray(s.entries) ? s.entries.filter(validEntry) : [],
+        categories: cats.length ? cats : d.categories,
+        bg: isHex(s.bg) ? s.bg.toLowerCase() : d.bg,
+        cat: validCat(s.cat, d),
+        view: ['week', 'month', 'year'].indexOf(s.view) >= 0 ? s.view : 'month',
+        cursor: isYmd(s.cursor) ? s.cursor : d.cursor,
+        selected: isYmd(s.selected) ? s.selected : d.selected,
+        showCustomize: false
+      };
+      return st;
+    } catch (err) {
+      return d;
+    }
+  }
+
+  let state = load();
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        entries: state.entries,
+        categories: state.categories,
+        bg: state.bg,
+        cat: state.cat,
+        view: state.view,
+        cursor: state.cursor,
+        selected: state.selected
+      }));
+    } catch (err) { /* Speicher nicht verfügbar: App läuft trotzdem */ }
+  }
+
+  function entriesOn(dateKey) {
+    return state.entries
+      .filter(function (e) { return e.date === dateKey; })
+      .sort(function (a, b) {
+        const ta = a.time || '99:99';
+        const tb = b.time || '99:99';
+        if (ta !== tb) return ta < tb ? -1 : 1;
+        return a.title.localeCompare(b.title, 'de');
+      });
+  }
+
+  /* ============================================================
+     Katze: Sättigung, Füttern & Münzen
+     ============================================================ */
+  const DECAY_PER_HOUR = 4;    // Sättigung sinkt um 4 pro Stunde
+  const FEED_AMOUNT = 25;      // ein abgehaktes ToDo gibt 25 Sättigung
+  const CELEBRATE_MS = 4500;   // so lange freut sich die Katze
+  const STREAK_DAYS = 3;       // so viele Füttertage pro Woche für eine Münze
+
+  function satNow() {
+    const c = state.cat;
+    const hrs = Math.max(0, (Date.now() - (c.lastFedAt || Date.now())) / 3600000);
+    return Math.max(0, Math.min(100, c.sat - hrs * DECAY_PER_HOUR));
+  }
+
+  function weekFeedCount() {
+    const week = startOfWeek(todayYmd());
+    return state.cat.feedDays.filter(function (d) { return startOfWeek(d) === week; }).length;
+  }
+
+  function feedCat() {
+    const now = Date.now();
+    const today = todayYmd();
+    const c = state.cat;
+
+    c.sat = Math.min(100, satNow() + FEED_AMOUNT);
+    c.lastFedAt = now;
+    c.celebrateUntil = now + CELEBRATE_MS;
+
+    // Füttertag eintragen
+    if (c.feedDays.indexOf(today) < 0) c.feedDays.push(today);
+    c.feedDays = c.feedDays.slice(-90);
+
+    // Entspannte Streak: 3 Füttertage in derselben Woche = 1 Münze
+    const week = startOfWeek(today);
+    const count = c.feedDays.filter(function (d) { return startOfWeek(d) === week; }).length;
+    if (count >= STREAK_DAYS && c.awardedWeeks.indexOf(week) < 0) {
+      c.awardedWeeks.push(week);
+      c.awardedWeeks = c.awardedWeeks.slice(-60);
+      c.coins += 1;
+      c.coinBannerUntil = now + CELEBRATE_MS + 600;
+    }
+  }
+
+  /* ============================================================
+     Pixel-Art-Katze
+     ============================================================ */
+  const PALETTE = {
+    o: '#3a2a1e', // Umriss
+    b: '#e6a15c', // Fell
+    d: '#c07a3a', // Streifen
+    l: '#f6d7a9', // helles Fell
+    p: '#f2a2a0', // Nase / Ohr innen
+    w: '#fff4e0', // weiß / Glanz
+    k: '#2b1c14', // Auge
+    g: '#7fbf4d'  // Augenfarbe
+  };
+
+  const CAT_ROWS = [
+    '........................',
+    '.....oo..........oo.....',
+    '.....obo........obo.....',
+    '....obpbo......obpbo....',
+    '....obbbbbbbbbbbbbbo....',
+    '....obdbdbbbbbbdbdbo....',
+    '....obbbbbbbbbbbbbbo....',
+    '....obbwggbbbbwggbbo....',
+    '....obbgkgbbbbgkgbbo....',
+    '....obllwppwllbbbbbo....',
+    '....oblwwoowwlbbbbbo....',
+    '.....obllllllllllbo.....',
+    '....odbbllllllllbbdoooo.',
+    '....obbbllllllllbbboobo.',
+    '....obbdlllllllldbboobo.',
+    '....obbbbllllllbbbboobo.',
+    '....obllllllllllllboodo.',
+    '.....obllb....bllbboodo.',
+    '......oooo....oooo..ooo.',
+    '........................'
+  ];
+  const BLINK_ROW7 = '....obbbbbbbbbbbbbbo....';
+  const BLINK_ROW8 = '....obbkkkbbbbkkkbbo....';
+
+  const ART_SCALE = 8;
+  const CAT_OFFSET_Y = 8; // so viele Reihen bleiben oben frei für Hüte
+  const ART_H = CAT_ROWS.length + CAT_OFFSET_Y;
+  const CANVAS_W = 24 * ART_SCALE;
+  const CANVAS_H = ART_H * ART_SCALE;
+
+  /* ---------- Zubehör (Pixel-Reihen, Koordinaten relative zur Zeichenfläche) ---------- */
+  const ACC_COLORS = {
+    o: '#3a2a1e',
+    c: '#f2d9b0',
+    r: '#c94f4f',
+    s: '#4f9a9a',
+    y: '#f0c04a',
+    p: '#f08fa8',
+    g: '#e2556b'
+  };
+
+  const ACC_BEANIE = [
+    [8,  '........oooooooo........'],
+    [9,  '.......orrrrrrrro.......'],
+    [10, '......orrrrrrrrrro......'],
+    [11, '......ocrcrcrcrcro......'],
+    [12, '.....occcccccccccco.....']
+  ];
+
+  const ACC_PARTY = [
+    [4,  '..........ppp...........'],
+    [5,  '..........ppp...........'],
+    [6,  '.........ccccc..........'],
+    [7,  '........ppppppp.........'],
+    [8,  '.......ccccccccc........'],
+    [9,  '......ppppppppppp.......'],
+    [10, '.....ccccccccccccc......'],
+    [11, '.....ppppppppppppp......'],
+    [12, '.....ooooooooooooo......']
+  ];
+
+  const ACC_CROWN = [
+    [7,  '.......y..y..y..y.......'],
+    [8,  '......yyyyyyyyyyyy......'],
+    [9,  '......yyryyyyyyryy......'],
+    [10, '......oooooooooooo......']
+  ];
+
+  const ACC_SCARF = [
+    [19, '.....osssssssssssso.....'],
+    [20, '....osssssssssssssso....'],
+    [21, '..oso...................'],
+    [22, '..oso...................'],
+    [23, '..oso...................'],
+    [24, '..oso...................'],
+    [25, '..ooo...................']
+  ];
+
+  const ACC_GLASSES = [
+    [15, '......ooooo..ooooo......'],
+    [16, '......o...oooo...o......'],
+    [17, '......ooooo..ooooo......']
+  ];
+
+  const ACCESSORIES = [
+    { id: 'muetze',   label: 'Mütze',    slot: 'hat',    cost: 1, rows: ACC_BEANIE },
+    { id: 'schal',    label: 'Schal',    slot: 'schal',  cost: 1, rows: ACC_SCARF },
+    { id: 'brille',   label: 'Brille',   slot: 'brille', cost: 1, rows: ACC_GLASSES },
+    { id: 'partyhut', label: 'Partyhut', slot: 'hat',    cost: 2, rows: ACC_PARTY },
+    { id: 'krone',    label: 'Krone',    slot: 'hat',    cost: 2, rows: ACC_CROWN }
+  ];
+
+  function drawHeart(ctx, px, py, size, color) {
+    const heart = ['h.h', 'hhh', '.h.'];
+    ctx.fillStyle = color;
+    for (let y = 0; y < heart.length; y++) {
+      for (let x = 0; x < heart[y].length; x++) {
+        if (heart[y][x] === 'h') ctx.fillRect(px + x * size, py + y * size, size, size);
+      }
+    }
+  }
+
+  function drawCat(now) {
+    const canvas = document.getElementById('cat-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const s = ART_SCALE;
+    const c = state.cat;
+    const happy = now < c.celebrateUntil;
+    const sat = satNow();
+
+    /* Farben aus der Anpassung */
+    const fur = FUR_PRESETS.find(function (p) { return p.id === c.fur; }) || FUR_PRESETS[0];
+    const eye = EYE_PRESETS.find(function (p) { return p.id === c.eyes; }) || EYE_PRESETS[0];
+    const pal = Object.assign({}, PALETTE, { b: fur.base, d: fur.stripe, l: fur.light, g: eye.color });
+
+    /* Schatten */
+    ctx.fillStyle = 'rgba(58, 42, 30, 0.16)';
+    ctx.fillRect(4 * s, (CAT_OFFSET_Y + 18.6) * s, 16 * s, 0.5 * s);
+    ctx.fillRect(6 * s, (CAT_OFFSET_Y + 19.1) * s, 12 * s, 0.4 * s);
+
+    /* Atmen / Wackeln */
+    let bob;
+    if (happy) {
+      const t = now - (c.celebrateUntil - CELEBRATE_MS);
+      if (t < 1700) {
+        bob = -Math.round(Math.abs(Math.sin(now / 90)) * 4); // mampfen
+      } else {
+        bob = -Math.round(Math.abs(Math.sin(now / 160)) * 5); // hüpfen vor Glück
+      }
+    } else if (sat < 35) {
+      bob = 1; // geduckt, wenn hungrig
+    } else {
+      bob = (Math.floor(now / 650) % 2) ? 0 : -1; // ruhiges Atmen
+    }
+
+    /* Blinzeln */
+    const blink = !happy && (now % 4200) < 150;
+
+    const rows = CAT_ROWS.slice();
+    if (blink) {
+      rows[7] = BLINK_ROW7;
+      rows[8] = BLINK_ROW8;
+    }
+
+    const oy = CAT_OFFSET_Y * s + bob;
+    for (let y = 0; y < rows.length; y++) {
+      const row = rows[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === '.') continue;
+        ctx.fillStyle = pal[ch] || '#000';
+        ctx.fillRect(x * s, oy + y * s, s, s);
+      }
+    }
+
+    /* Angezogenes Zubehör */
+    ACCESSORIES.forEach(function (a) {
+      if (!c.equipped || c.equipped[a.slot] !== a.id) return;
+      a.rows.forEach(function (r) {
+        const y = r[0];
+        const row = r[1];
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          ctx.fillStyle = ACC_COLORS[ch] || '#000';
+          ctx.fillRect(x * s, y * s + bob, s, s);
+        }
+      });
+    });
+
+    /* Herzchen beim Füttern */
+    if (happy) {
+      const t = (now - (c.celebrateUntil - CELEBRATE_MS)) / 1000;
+      for (let i = 0; i < 2; i++) {
+        const ph = ((t * 0.85) + i * 0.45) % 1;
+        const baseX = i === 0 ? 0 : 20;
+        const px = Math.round((baseX + Math.sin(ph * 7 + i * 2) * 0.8) * s);
+        const py = Math.round((CAT_OFFSET_Y + 5 - ph * 7) * s);
+        ctx.globalAlpha = ph > 0.75 ? (1 - ph) / 0.25 : 1;
+        drawHeart(ctx, px, py, 3, i === 0 ? '#e56b7a' : '#f28b8b');
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function updateCatUI() {
+    const fill = document.getElementById('cat-fill');
+    const status = document.getElementById('cat-status');
+    if (!fill || !status) return;
+
+    const c = state.cat;
+    const name = catName();
+    const sat = Math.round(satNow());
+    fill.style.width = sat + '%';
+    fill.className = 'fill' + (sat >= 70 ? '' : sat >= 35 ? ' mid' : ' low');
+
+    const now = Date.now();
+    const happy = now < c.celebrateUntil;
+    const feeding = now < (c.celebrateUntil - CELEBRATE_MS + 1700);
+
+    if (happy && feeding) status.textContent = name + ' mampft genüsslich! Mjam!';
+    else if (happy) status.textContent = name + ' schnurrt vor Glück!';
+    else if (sat >= 70) status.textContent = name + ' ist satt und zufrieden.';
+    else if (sat >= 35) status.textContent = name + ' hat ein bisschen Hunger.';
+    else status.textContent = name + ' hat großen Hunger! Hake ein ToDo ab.';
+
+    const prog = document.getElementById('cat-progress');
+    if (prog) {
+      prog.textContent = 'Diese Woche ' + Math.min(STREAK_DAYS, weekFeedCount()) + '/' + STREAK_DAYS + ' Füttertage · ' + c.coins + ' 🪙';
+    }
+
+    const banner = document.getElementById('coin-banner');
+    if (banner) {
+      if (now < c.coinBannerUntil) {
+        banner.textContent = 'Streak geschafft! +1 Münze 🪙';
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+    }
+  }
+
+  function tick() {
+    const now = Date.now();
+    drawCat(now);
+    updateCatUI();
+  }
+
+  /* ============================================================
+     Ansichten
+     ============================================================ */
+  const app = document.getElementById('app');
+
+  function headerLabel() {
+    const c = parseYmd(state.cursor);
+    if (state.view === 'week') {
+      const start = parseYmd(startOfWeek(state.cursor));
+      const end = parseYmd(addDays(startOfWeek(state.cursor), 6));
+      const sameMonth = start.getMonth() === end.getMonth();
+      const sameYear = start.getFullYear() === end.getFullYear();
+      if (sameMonth) {
+        return 'Woche ' + start.getDate() + '.–' + end.getDate() + '. ' + MONTHS[start.getMonth()] + ' ' + start.getFullYear();
+      }
+      if (sameYear) {
+        return 'Woche ' + start.getDate() + '. ' + MONTHS[start.getMonth()].slice(0, 3) + ' – ' + end.getDate() + '. ' + MONTHS[end.getMonth()].slice(0, 3) + ' ' + start.getFullYear();
+      }
+      return 'Woche ' + start.getDate() + '. ' + MONTHS[start.getMonth()].slice(0, 3) + ' ' + start.getFullYear() + ' – ' + end.getDate() + '. ' + MONTHS[end.getMonth()].slice(0, 3) + ' ' + end.getFullYear();
+    }
+    if (state.view === 'year') {
+      return String(c.getFullYear());
+    }
+    return MONTHS[c.getMonth()] + ' ' + c.getFullYear();
+  }
+
+  function chipHTML(e) {
+    const c = catOf(e);
+    const done = e.type === 'todo' && e.done;
+    const mark = e.type === 'todo' ? (done ? '✓ ' : '□ ') : '';
+    return '<span class="chip' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
+      mark + esc(e.title) + '</span>';
+  }
+
+  function monthView() {
+    const c = parseYmd(state.cursor);
+    const y = c.getFullYear();
+    const m = c.getMonth();
+    const first = new Date(y, m, 1);
+    const offset = (first.getDay() + 6) % 7;
+    const today = todayYmd();
+    let cells = '';
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(y, m, 1 - offset + i);
+      const key = ymd(d);
+      const other = d.getMonth() !== m;
+      const es = entriesOn(key);
+      const shown = es.slice(0, 3);
+      const more = es.length - shown.length;
+      cells += '<button type="button" class="daycell' +
+        (other ? ' other' : '') +
+        (key === today ? ' today' : '') +
+        (key === state.selected ? ' selected' : '') +
+        '" data-action="select-day" data-date="' + key + '">' +
+        '<span class="dnum">' + d.getDate() + '</span>' +
+        '<span class="chips">' + shown.map(chipHTML).join('') +
+        (more > 0 ? '<span class="more">+' + more + ' weitere</span>' : '') + '</span>' +
+        '</button>';
+    }
+
+    return '<div class="weekdays">' + WEEKDAYS.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div>' +
+      '<div class="monthgrid">' + cells + '</div>';
+  }
+
+  function weekEntryHTML(e) {
+    const c = catOf(e);
+    const done = e.type === 'todo' && e.done;
+    return '<div class="wentry' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
+      (e.type === 'todo'
+        ? '<button type="button" class="tick" data-action="toggle-done" data-id="' + e.id + '" aria-label="Erledigt abhaken">' + (done ? '✓' : '') + '</button>'
+        : '') +
+      '<span class="wtitle">' + (e.time ? '<em>' + esc(e.time) + '</em> ' : '') + esc(e.title) +
+      '</span></div>';
+  }
+
+  function weekView() {
+    const start = startOfWeek(state.cursor);
+    const today = todayYmd();
+    let cols = '';
+
+    for (let i = 0; i < 7; i++) {
+      const key = addDays(start, i);
+      const d = parseYmd(key);
+      const es = entriesOn(key);
+      cols += '<div class="weekcol' +
+        (key === today ? ' today' : '') +
+        (key === state.selected ? ' selected' : '') +
+        '" role="button" tabindex="0" data-action="select-day" data-date="' + key + '">' +
+        '<div class="whead"><span class="wday">' + WEEKDAYS[i] + '</span>' +
+        '<span class="wnum">' + d.getDate() + '.' + (d.getMonth() + 1) + '.</span></div>' +
+        '<div class="wlist">' + (es.length ? es.map(weekEntryHTML).join('') : '<span class="empty">frei</span>') + '</div>' +
+        '</div>';
+    }
+
+    return '<div class="weekscroll"><div class="weekgrid">' + cols + '</div></div>';
+  }
+
+  function yearView() {
+    const y = parseYmd(state.cursor).getFullYear();
+    const today = todayYmd();
+    let out = '<div class="yeargrid">';
+
+    for (let m = 0; m < 12; m++) {
+      const first = new Date(y, m, 1);
+      const offset = (first.getDay() + 6) % 7;
+      const n = daysInMonth(y, m);
+      let cells = '';
+      for (let i = 0; i < offset; i++) cells += '<span class="ycell pad"></span>';
+      for (let dd = 1; dd <= n; dd++) {
+        const key = y + '-' + pad(m + 1) + '-' + pad(dd);
+        const has = entriesOn(key).length > 0;
+        cells += '<button type="button" class="ycell' +
+          (key === today ? ' today' : '') +
+          (has ? ' has' : '') +
+          (key === state.selected ? ' selected' : '') +
+          '" data-action="pick-day" data-date="' + key + '" title="' + dd + '. ' + MONTHS[m] + '">' + dd + '</button>';
+      }
+      out += '<div class="ymonth">' +
+        '<button type="button" class="ymtitle" data-action="goto-month" data-date="' + y + '-' + pad(m + 1) + '-01">' + MONTHS[m] + '</button>' +
+        '<div class="yweekdays">' + ['M', 'D', 'M', 'D', 'F', 'S', 'S'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+        '<div class="ygrid">' + cells + '</div>' +
+        '</div>';
+    }
+
+    out += '</div>';
+    return out;
+  }
+
+  function catCard() {
+    const name = esc(catName());
+    return '<section class="card catcard" aria-label="' + name + ', deine Katze">' +
+      '<div class="catstage"><canvas id="cat-canvas" width="' + CANVAS_W + '" height="' + CANVAS_H + '" aria-label="Pixel-Art-Katze ' + name + '"></canvas></div>' +
+      '<div class="catinfo">' +
+        '<div class="catname"><h3 id="cat-name">' + name + '</h3><span class="tag">Getigerte Katze</span></div>' +
+        '<div class="bar" role="img" aria-label="Sättigung von ' + name + '"><div id="cat-fill" class="fill"></div></div>' +
+        '<p id="cat-status" class="catstatus"></p>' +
+        '<p id="cat-progress" class="catprogress"></p>' +
+        '<p id="coin-banner" class="coinbanner" hidden></p>' +
+        '<p class="cathint">Jedes abgehakte ToDo gibt ' + name + ' Futter <span class="fish">🐟</span> und macht sie glücklich.</p>' +
+      '</div>' +
+      '</section>';
+  }
+
+  function entryRowHTML(e) {
+    const c = catOf(e);
+    const done = e.type === 'todo' && e.done;
+    return '<li class="entry' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.24) + '">' +
+      (e.type === 'todo'
+        ? '<button type="button" class="tick" data-action="toggle-done" data-id="' + e.id + '" aria-label="Erledigt abhaken">' + (done ? '✓' : '') + '</button>'
+        : '<span class="dot" aria-hidden="true"></span>') +
+      '<div class="etext">' +
+        '<div class="etitle">' + esc(e.title) + '</div>' +
+        '<div class="emeta">' +
+          '<span class="badge" style="--c:' + c.color + '">' + esc(c.label) + '</span>' +
+          (e.time ? '<span class="etime">' + esc(e.time) + '</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="del" data-action="delete-entry" data-id="' + e.id + '" aria-label="Eintrag löschen">×</button>' +
+      '</li>';
+  }
+
+  function dayPanel() {
+    const key = state.selected;
+    const d = parseYmd(key);
+    const es = entriesOn(key);
+    const title = WEEKDAY_LONG[(d.getDay() + 6) % 7] + ', ' + d.getDate() + '. ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+
+    return '<section class="card daypanel" aria-label="Tagesplan">' +
+      '<h2>' + title + '</h2>' +
+      '<ul class="entrylist">' + (es.length ? es.map(entryRowHTML).join('') : '<li class="empty">Noch nichts geplant. Genieß die freie Zeit!</li>') + '</ul>' +
+      '<form id="entry-form" class="entryform" autocomplete="off">' +
+        '<h3>Neuer Eintrag</h3>' +
+        '<label class="field"><span>Titel</span><input name="title" type="text" maxlength="80" placeholder="z. B. Vorlesung Mathe" required></label>' +
+        '<div class="row2">' +
+          '<label class="field"><span>Datum</span><input name="date" type="date" value="' + key + '" required></label>' +
+          '<label class="field"><span>Uhrzeit</span><input name="time" type="time"></label>' +
+        '</div>' +
+        '<div class="row2">' +
+          '<label class="field"><span>Bereich</span><select name="category">' +
+            state.categories.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>'; }).join('') +
+          '</select></label>' +
+          '<label class="field"><span>Art</span><select name="type">' +
+            '<option value="todo">ToDo</option><option value="termin">Termin</option>' +
+          '</select></label>' +
+        '</div>' +
+        '<button class="pbtn primary" type="submit">Eintragen</button>' +
+      '</form>' +
+      '</section>';
+  }
+
+  function categoryCard() {
+    const canDelete = state.categories.length > 1;
+    const rows = state.categories.map(function (c) {
+      return '<li class="catrow">' +
+        '<input type="color" class="catcolor" data-cat-color="' + esc(c.id) + '" value="' + esc(c.color) + '" aria-label="Farbe von ' + esc(c.label) + '" title="Farbe ändern">' +
+        '<input type="text" class="catnameinput" data-cat-name="' + esc(c.id) + '" value="' + esc(c.label) + '" maxlength="24" aria-label="Name von ' + esc(c.label) + '">' +
+        '<button type="button" class="del" data-action="delete-category" data-id="' + esc(c.id) + '"' + (canDelete ? '' : ' disabled') + ' aria-label="Bereich ' + esc(c.label) + ' löschen" title="' + (canDelete ? 'Bereich löschen' : 'Mindestens ein Bereich muss bleiben') + '">×</button>' +
+        '</li>';
+    }).join('');
+
+    return '<section class="card catmanager" aria-label="Bereiche bearbeiten">' +
+      '<h2>Bereiche</h2>' +
+      '<ul class="catlist">' + rows + '</ul>' +
+      '<p class="catpad">Name ändern, Farbe wählen oder mit × löschen.</p>' +
+      '<form id="cat-form" class="catadd" autocomplete="off">' +
+        '<input type="text" name="label" maxlength="24" placeholder="Neuer Bereich" aria-label="Name des neuen Bereichs" required>' +
+        '<input type="color" name="color" value="#e09145" aria-label="Farbe des neuen Bereichs" title="Farbe">' +
+        '<button type="submit" class="pbtn small" aria-label="Bereich hinzufügen" title="Bereich hinzufügen">+</button>' +
+      '</form>' +
+      '</section>';
+  }
+
+  function customizeDialog() {
+    const c = state.cat;
+
+    const furBtns = FUR_PRESETS.map(function (p) {
+      const on = c.fur === p.id;
+      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-action="set-fur" data-id="' + p.id + '" style="--sw:' + p.base + '" aria-pressed="' + on + '"><span class="swatchdot"></span>' + p.label + '</button>';
+    }).join('');
+
+    const eyeBtns = EYE_PRESETS.map(function (p) {
+      const on = c.eyes === p.id;
+      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-action="set-eyes" data-id="' + p.id + '" style="--sw:' + p.color + '" aria-pressed="' + on + '"><span class="swatchdot"></span>' + p.label + '</button>';
+    }).join('');
+
+    const bgBtns = BG_PRESETS.map(function (p) {
+      const on = state.bg.toLowerCase() === p.color.toLowerCase();
+      return '<button type="button" class="swatch' + (on ? ' active' : '') + '" data-action="set-bg" data-id="' + p.id + '" style="--sw:' + p.color + '" aria-pressed="' + on + '"><span class="swatchdot"></span>' + p.label + '</button>';
+    }).join('');
+
+    const accRows = ACCESSORIES.map(function (a) {
+      const owned = c.unlocked.indexOf(a.id) >= 0;
+      const on = c.equipped[a.slot] === a.id;
+      let btn;
+      if (!owned) {
+        btn = '<button type="button" class="pbtn accbtn" data-action="buy-acc" data-id="' + a.id + '"' + (c.coins < a.cost ? ' disabled title="Zu wenig Münzen"' : '') + '>Freischalten · ' + a.cost + ' 🪙</button>';
+      } else if (on) {
+        btn = '<button type="button" class="pbtn accbtn active" data-action="toggle-acc" data-id="' + a.id + '">Ablegen</button>';
+      } else {
+        btn = '<button type="button" class="pbtn accbtn" data-action="toggle-acc" data-id="' + a.id + '">Anziehen</button>';
+      }
+      return '<li class="accrow' + (owned ? ' owned' : '') + (on ? ' on' : '') + '">' +
+        '<div class="accinfo"><b>' + a.label + '</b><span class="accslot">' + SLOT_LABELS[a.slot] + (owned ? ' · freigeschaltet' : '') + '</span></div>' +
+        btn +
+        '</li>';
+    }).join('');
+
+    return '<div class="modal-backdrop" data-action="close-customize">' +
+      '<div class="modal card" role="dialog" aria-modal="true" aria-label="Anpassen">' +
+        '<div class="modal-head">' +
+          '<h2>Anpassen</h2>' +
+          '<button type="button" class="pbtn sq" data-action="close-customize" aria-label="Schließen">×</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+          '<section class="custom-sec">' +
+            '<h3>Katze</h3>' +
+            '<label class="field"><span>Name</span><input type="text" id="cat-name-input" data-cat-field="name" value="' + esc(catName()) + '" maxlength="16"></label>' +
+            '<p class="sec-label">Fellfarbe</p>' +
+            '<div class="swatches">' + furBtns + '</div>' +
+            '<p class="sec-label">Augenfarbe</p>' +
+            '<div class="swatches">' + eyeBtns + '</div>' +
+          '</section>' +
+          '<section class="custom-sec">' +
+            '<h3>Zubehör <span class="coinbalance">' + c.coins + ' 🪙</span></h3>' +
+            '<p class="catpad">Entspannt: Jede Woche mit ' + STREAK_DAYS + ' Füttertagen bringt 1 Münze. Diese Woche: ' + Math.min(STREAK_DAYS, weekFeedCount()) + ' von ' + STREAK_DAYS + ' Tagen.</p>' +
+            '<ul class="acclist">' + accRows + '</ul>' +
+          '</section>' +
+          '<section class="custom-sec">' +
+            '<h3>Planer</h3>' +
+            '<p class="sec-label">Hintergrundfarbe</p>' +
+            '<div class="swatches">' + bgBtns + '</div>' +
+            '<label class="field colorfield"><span>Eigene Farbe</span><input type="color" id="bg-color-input" data-bg-color value="' + (isHex(state.bg) ? state.bg : '#f3e3c3') + '"></label>' +
+          '</section>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function render() {
+    document.documentElement.style.setProperty('--bg', state.bg);
+    const label = headerLabel();
+    app.innerHTML =
+      '<header class="topbar">' +
+        '<div class="brand"><h1>Jahresplaner</h1><span class="sub">für deinen Unialltag</span></div>' +
+        '<div class="controls">' +
+          '<div class="viewswitch" role="group" aria-label="Ansicht">' +
+            ['week', 'month', 'year'].map(function (v) {
+              const name = v === 'week' ? 'Woche' : v === 'month' ? 'Monat' : 'Jahr';
+              return '<button type="button" class="pbtn' + (state.view === v ? ' active' : '') + '" data-action="view" data-view="' + v + '" aria-pressed="' + (state.view === v) + '">' + name + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="nav">' +
+            '<button type="button" class="pbtn sq" data-action="prev" aria-label="Zurück">‹</button>' +
+            '<button type="button" class="pbtn" data-action="today">Heute</button>' +
+            '<button type="button" class="pbtn sq" data-action="next" aria-label="Weiter">›</button>' +
+          '</div>' +
+          '<button type="button" class="pbtn" data-action="open-customize">Anpassen</button>' +
+        '</div>' +
+      '</header>' +
+      '<main class="layout">' +
+        '<section class="card calendar" aria-label="Kalender">' +
+          '<div class="cal-head"><h2>' + label + '</h2></div>' +
+          (state.view === 'month' ? monthView() : state.view === 'week' ? weekView() : yearView()) +
+        '</section>' +
+        '<aside class="sidebar">' + catCard() + dayPanel() + categoryCard() + '</aside>' +
+      '</main>' +
+      (state.showCustomize ? customizeDialog() : '');
+
+    updateCatUI();
+  }
+
+  /* ============================================================
+     Aktionen
+     ============================================================ */
+  function setView(v) {
+    if (v === state.view) return;
+    state.view = v;
+    if (v === 'week') state.cursor = startOfWeek(state.selected);
+    else if (v === 'month' || v === 'year') state.cursor = state.selected;
+    save();
+    render();
+  }
+
+  function move(dir) {
+    if (state.view === 'month') {
+      const d = parseYmd(state.cursor);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + dir);
+      state.cursor = ymd(d);
+    } else if (state.view === 'week') {
+      state.cursor = addDays(state.cursor, 7 * dir);
+    } else {
+      const d = parseYmd(state.cursor);
+      d.setFullYear(d.getFullYear() + dir);
+      state.cursor = ymd(d);
+    }
+    save();
+    render();
+  }
+
+  function toggleDone(id) {
+    const e = state.entries.find(function (x) { return x.id === id; });
+    if (!e || e.type !== 'todo') return;
+    e.done = !e.done;
+    if (e.done) feedCat();
+    save();
+    render();
+  }
+
+  function deleteEntry(id) {
+    state.entries = state.entries.filter(function (x) { return x.id !== id; });
+    save();
+    render();
+  }
+
+  function deleteCategory(id) {
+    if (state.categories.length <= 1) return;
+    if (!findCat(id)) return;
+    state.categories = state.categories.filter(function (c) { return c.id !== id; });
+    const fallback = state.categories[0].id;
+    state.entries.forEach(function (e) {
+      if (e.category === id) e.category = fallback;
+    });
+    save();
+    render();
+  }
+
+  function accById(id) {
+    return ACCESSORIES.find(function (a) { return a.id === id; }) || null;
+  }
+
+  function buyAccessory(id) {
+    const a = accById(id);
+    const c = state.cat;
+    if (!a || c.unlocked.indexOf(id) >= 0 || c.coins < a.cost) return;
+    c.coins -= a.cost;
+    c.unlocked.push(id);
+    c.equipped[a.slot] = id;
+    save();
+    render();
+  }
+
+  function toggleAccessory(id) {
+    const a = accById(id);
+    const c = state.cat;
+    if (!a || c.unlocked.indexOf(id) < 0) return;
+    c.equipped[a.slot] = c.equipped[a.slot] === id ? null : id;
+    save();
+    render();
+  }
+
+  app.addEventListener('click', function (ev) {
+    const el = ev.target.closest('[data-action]');
+    if (!el || !app.contains(el)) return;
+    const a = el.dataset.action;
+
+    if (a === 'view') {
+      setView(el.dataset.view);
+    } else if (a === 'prev') {
+      move(-1);
+    } else if (a === 'next') {
+      move(1);
+    } else if (a === 'today') {
+      state.selected = todayYmd();
+      state.cursor = state.selected;
+      save();
+      render();
+    } else if (a === 'select-day') {
+      state.selected = el.dataset.date;
+      save();
+      render();
+    } else if (a === 'pick-day') {
+      state.selected = el.dataset.date;
+      state.cursor = el.dataset.date;
+      state.view = 'month';
+      save();
+      render();
+    } else if (a === 'goto-month') {
+      state.view = 'month';
+      state.cursor = el.dataset.date;
+      save();
+      render();
+    } else if (a === 'toggle-done') {
+      ev.stopPropagation();
+      toggleDone(el.dataset.id);
+    } else if (a === 'delete-entry') {
+      ev.stopPropagation();
+      deleteEntry(el.dataset.id);
+    } else if (a === 'delete-category') {
+      ev.stopPropagation();
+      deleteCategory(el.dataset.id);
+    } else if (a === 'open-customize') {
+      state.showCustomize = true;
+      render();
+    } else if (a === 'close-customize') {
+      if (el.classList.contains('modal-backdrop') && ev.target !== el) return;
+      state.showCustomize = false;
+      render();
+    } else if (a === 'set-fur') {
+      if (FUR_PRESETS.some(function (p) { return p.id === el.dataset.id; })) {
+        state.cat.fur = el.dataset.id;
+        save();
+        render();
+      }
+    } else if (a === 'set-eyes') {
+      if (EYE_PRESETS.some(function (p) { return p.id === el.dataset.id; })) {
+        state.cat.eyes = el.dataset.id;
+        save();
+        render();
+      }
+    } else if (a === 'set-bg') {
+      const p = BG_PRESETS.find(function (x) { return x.id === el.dataset.id; });
+      if (p) {
+        state.bg = p.color;
+        save();
+        render();
+      }
+    } else if (a === 'buy-acc') {
+      buyAccessory(el.dataset.id);
+    } else if (a === 'toggle-acc') {
+      toggleAccessory(el.dataset.id);
+    }
+  });
+
+  app.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const el = ev.target.closest('[data-action]');
+    if (!el) return;
+    const tag = el.tagName;
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A') return;
+    ev.preventDefault();
+    el.click();
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && state.showCustomize) {
+      state.showCustomize = false;
+      render();
+    }
+  });
+
+  app.addEventListener('change', function (ev) {
+    const colorEl = ev.target.closest('[data-cat-color]');
+    if (colorEl) {
+      const c = findCat(colorEl.dataset.catColor);
+      if (c && isHex(colorEl.value)) {
+        c.color = colorEl.value.toLowerCase();
+        save();
+        render();
+      }
+      return;
+    }
+    const nameEl = ev.target.closest('[data-cat-name]');
+    if (nameEl) {
+      const c = findCat(nameEl.dataset.catName);
+      if (!c) return;
+      const v = nameEl.value.trim().slice(0, 24);
+      if (v) {
+        c.label = v;
+        save();
+        render();
+      } else {
+        nameEl.value = c.label;
+      }
+      return;
+    }
+    const catNameEl = ev.target.closest('[data-cat-field="name"]');
+    if (catNameEl) {
+      const v = catNameEl.value.trim().slice(0, 16);
+      if (v) {
+        state.cat.name = v;
+        save();
+        render();
+      } else {
+        catNameEl.value = catName();
+      }
+      return;
+    }
+    const bgEl = ev.target.closest('[data-bg-color]');
+    if (bgEl) {
+      if (isHex(bgEl.value)) {
+        state.bg = bgEl.value.toLowerCase();
+        save();
+        render();
+      }
+      return;
+    }
+  });
+
+  app.addEventListener('submit', function (ev) {
+    const f = ev.target;
+    if (!f) return;
+
+    if (f.id === 'cat-form') {
+      ev.preventDefault();
+      const cfd = new FormData(f);
+      const label = String(cfd.get('label') || '').trim().slice(0, 24);
+      const color = String(cfd.get('color') || '');
+      if (!label) return;
+      state.categories.push({
+        id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        label: label,
+        color: isHex(color) ? color.toLowerCase() : '#e09145'
+      });
+      save();
+      render();
+      const newInput = document.querySelector('#entry-form select[name="category"]');
+      if (newInput) newInput.focus();
+      return;
+    }
+
+    if (f.id !== 'entry-form') return;
+    ev.preventDefault();
+
+    const fd = new FormData(f);
+    const title = String(fd.get('title') || '').trim();
+    const date = String(fd.get('date') || '');
+    if (!title || !isYmd(date)) return;
+
+    const type = fd.get('type') === 'termin' ? 'termin' : 'todo';
+    const chosen = findCat(fd.get('category'));
+    const catKey = (chosen || state.categories[0]).id;
+
+    state.entries.push({
+      id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      date: date,
+      title: title.slice(0, 80),
+      time: String(fd.get('time') || '').slice(0, 5),
+      category: catKey,
+      type: type,
+      done: false
+    });
+
+    state.selected = date;
+    if (state.view === 'week') state.cursor = startOfWeek(date);
+    else if (state.view === 'month') state.cursor = date;
+    else { state.view = 'month'; state.cursor = date; }
+
+    save();
+    render();
+
+    const input = document.querySelector('#entry-form input[name="title"]');
+    if (input) input.focus();
+  });
+
+  /* ============================================================
+     Start
+     ============================================================ */
+  render();
+  tick();
+  setInterval(tick, 120);
+})();

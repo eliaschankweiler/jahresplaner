@@ -1,0 +1,112 @@
+# Jahresplaner
+
+Ein gemütlicher Pixel-Art-Jahresplaner für den Unialltag, mit der getigerten Katze **Mausi**, die gefüttert wird, wenn man ToDos abhakt.
+
+Die App ist eine kleine Desktop-App (Electron) für macOS und Windows. Die Oberfläche ist ganz normales HTML, CSS und JavaScript und läuft auch direkt im Browser.
+
+## Was die App kann
+
+- **Drei Ansichten:** Woche, Monat und Jahr, umschaltbar oben rechts. Dazu „Heute" und Blättern mit den Pfeilen.
+- **Einträge:** Titel, Datum, Uhrzeit, Bereich und Art (ToDo oder Termin).
+- **Bereiche bearbeitbar:** Im Kasten „Bereiche" rechts unten kann man Bereiche umbenennen, umfärben, löschen und neue anlegen. Der letzte Bereich lässt sich nicht löschen. Wird ein Bereich gelöscht, wandern seine Einträge in den ersten Bereich.
+- **Tagesplan:** Rechts stehen die Einträge des gewählten Tages und das Formular für neue Einträge.
+- **Mausi:** Die Katze hat eine Sättigung, die mit der Zeit sinkt (4 Punkte pro Stunde). **Jedes** abgehakte ToDo gibt 25 Punkte und macht Mausi glücklich (sie hüpft mit Herzchen). Unter 35 hat Mausi großen Hunger.
+
+Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es gibt kein Konto und kein Internet nötig.
+
+## Projektstruktur
+
+```
+index.html            Grundgerüst der Oberfläche
+style.css             Aussehen (Farben, Layout, Pixel-Rahmen, Schriften)
+app.js                Die ganze App-Logik: Kalender, Einträge, Katze
+main.js               Electron-Start: Fenster, Menü, Testmodus
+assets/fonts/         Die Pixel-Schriften (lokal, offline nutzbar)
+build/icon.png        App-Icon, erzeugt aus der Katze in app.js
+tools/make-icon.js    Erzeugt build/icon.png neu
+.github/workflows/    Baut die Mac-App automatisch auf GitHub
+dist/                 Fertige Installationsdateien (wird beim Bauen erzeugt)
+```
+
+## Wo ändere ich was?
+
+| Ich möchte … | Datei |
+| --- | --- |
+| Start-Bereiche (Name, Farbe) ändern | `app.js` oben: `DEFAULT_CATEGORIES` (gilt für neue Installationen; bestehende Daten behalten ihre Bereiche) |
+| Texte, Reihenfolge der Einträge ändern | `app.js` (oben: `MONTHS`, Texte in den HTML-Bausteinen) |
+| Mausi schneller/langsamer hungrig machen | `app.js`: `DECAY_PER_HOUR` und `FEED_AMOUNT` |
+| Die Katze umzeichnen | `app.js`: `CAT_ROWS` (Pixel-Zeichen, `o` Umriss, `b` Fell, `d` Streifen …) und `PALETTE` |
+| Farben, Schriften, Abstände ändern | `style.css` (oben in `:root` stehen die Farben) |
+| Fenstergröße, App-Name, Mac-Einstellungen | `main.js` und `package.json` (`build`) |
+| Das App-Icon ändern | `npm run icon` zeichnet es neu aus der Katze |
+
+Nach jeder Änderung: `npm start` zeigt die App sofort. `npm run smoke` prüft die Grundfunktionen in wenigen Sekunden.
+
+## Lokal starten (Windows oder Mac)
+
+Voraussetzung: [Node.js](https://nodejs.org) (Version 20 oder neuer).
+
+```bash
+npm install
+npm start
+```
+
+## Mac-App bauen
+
+Die fertige `.dmg`-Datei kann nur auf einem Mac gebaut werden. Es gibt zwei Wege:
+
+### Weg 1: Auf einem Mac
+
+```bash
+npm install
+npm run dist:mac
+```
+
+Danach liegen in `dist/` zwei Dateien:
+
+- `Jahresplaner-1.0.0-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
+- `Jahresplaner-1.0.0-x64.dmg` für ältere Macs mit Intel-Prozessor
+
+Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Programme-Ordner ziehen.
+
+### Weg 2: Ohne Mac, über GitHub
+
+Das Projekt enthält einen Bauplan für GitHub (`.github/workflows/build-mac.yml`).
+
+1. Projekt in ein GitHub-Repository hochladen (öffentlich oder privat).
+2. Auf GitHub den Reiter **Actions** öffnen.
+3. Den Workflow **Mac-App bauen** auswählen und auf **Run workflow** klicken.
+4. Nach etwa 5 Minuten erscheint unter **Artifacts** das Paket `Jahresplaner-macOS`. Es enthält beide `.dmg`-Dateien.
+
+### Hinweis zur ersten Öffnung
+
+Die App ist nicht von Apple signiert (das kostet ein Apple-Entwicklerkonto, 99 € pro Jahr). Deshalb zeigt macOS beim ersten Öffnen eine Warnung.
+
+So öffnet man sie trotzdem:
+
+1. Die App in den Programme-Ordner ziehen.
+2. Mit **Rechtsklick → Öffnen** starten und im Dialog **Öffnen** wählen.
+
+Das muss man nur einmal machen. Danach startet die App normal.
+
+Wenn die Meldung „App ist beschädigt" erscheint (kommt bei Downloads über den Browser vor), hilft im Terminal:
+
+```bash
+xattr -cr /Applications/Jahresplaner.app
+```
+
+## Windows-App bauen (optional)
+
+```bash
+npm run dist:win
+```
+
+Erzeugt in `dist/` einen Installer für Windows.
+
+## Browser-Version
+
+`index.html` doppelklicken oder den Ordner mit einem kleinen Webserver ausliefern. Die Browser-Version speichert die Daten getrennt von der Desktop-App.
+
+## Hinweis zu den Daten
+
+Die Daten liegen nur lokal im Benutzerprofil (Electron: `~/Library/Application Support/Jahresplaner` auf dem Mac). Es gibt keine Cloud-Sicherung. Wer die Einträge sichern möchte, sollte sie nicht löschen, ohne vorher ein Backup des Ordners zu machen — oder wir bauen später eine Export-Funktion ein.
