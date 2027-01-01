@@ -388,6 +388,19 @@ button { font-family: var(--font-body); }
 .coinbanner { margin: 0 0 6px; font-weight: 700; font-size: 15px; color: var(--accent-dark); }
 .cathint { margin: 0; font-size: 13px; color: var(--ink-soft); line-height: 1.35; }
 
+/* ---------- Updates ---------- */
+.updatecard h2 {
+  font-weight: 700;
+  font-size: 19px;
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px dashed var(--edge);
+}
+.updatetext { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: var(--ink-soft); font-weight: 600; }
+.updatetext.strong { color: var(--ink); font-size: 17px; font-weight: 700; }
+.updatetext.small { font-size: 13px; margin: 8px 0 0; }
+.updatecard .pbtn { width: 100%; }
+
 /* ---------- Day panel ---------- */
 .daypanel h2 {
   font-weight: 700;

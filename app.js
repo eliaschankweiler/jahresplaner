@@ -774,6 +774,70 @@
     '</div>';
   }
 
+  /* ============================================================
+     Updates (nur in der Desktop-App)
+     ============================================================ */
+  const hasUpdateBridge = !!(window.jahresplaner && typeof window.jahresplaner.checkUpdate === 'function');
+  const updateInfo = { status: 'idle', current: '', latest: '', url: '' };
+
+  function updateCard() {
+    if (!hasUpdateBridge) return '';
+    return '<section class="card updatecard" aria-label="Updates">' +
+      '<h2>Updates</h2>' +
+      '<div id="update-slot"></div>' +
+      '</section>';
+  }
+
+  function syncUpdateCard() {
+    const slot = document.getElementById('update-slot');
+    if (!slot) return;
+    const v = updateInfo.current ? 'Version ' + esc(updateInfo.current) : '';
+    let html = '';
+    if (updateInfo.status === 'checking') {
+      html = '<p class="updatetext">' + (v || 'Version') + ' · Prüfe auf Updates …</p>';
+    } else if (updateInfo.status === 'available') {
+      html = '<p class="updatetext strong">Neue Version ' + esc(updateInfo.latest) + ' ist da!</p>' +
+        '<button type="button" class="pbtn primary" data-action="download-update">Herunterladen</button>' +
+        '<p class="updatetext small">Danach die neue App öffnen und in den Programme-Ordner ziehen.</p>';
+    } else if (updateInfo.status === 'none') {
+      html = '<p class="updatetext">' + v + ' · Alles aktuell.</p>' +
+        '<button type="button" class="pbtn" data-action="check-update">Erneut prüfen</button>';
+    } else if (updateInfo.status === 'error') {
+      html = '<p class="updatetext">' + v + ' · Update-Prüfung gerade nicht möglich.</p>' +
+        '<button type="button" class="pbtn" data-action="check-update">Erneut prüfen</button>';
+    } else {
+      html = '<p class="updatetext">' + v + '</p>' +
+        '<button type="button" class="pbtn" data-action="check-update">Nach Updates suchen</button>';
+    }
+    slot.innerHTML = html;
+  }
+
+  function checkForUpdate() {
+    if (!hasUpdateBridge) return;
+    updateInfo.status = 'checking';
+    syncUpdateCard();
+    window.jahresplaner.checkUpdate().then(function (res) {
+      if (res && res.current) updateInfo.current = res.current;
+      if (res && res.ok) {
+        updateInfo.status = res.available ? 'available' : 'none';
+        updateInfo.latest = res.latest || '';
+        updateInfo.url = res.url || '';
+      } else {
+        updateInfo.status = 'error';
+      }
+      syncUpdateCard();
+    }).catch(function () {
+      updateInfo.status = 'error';
+      syncUpdateCard();
+    });
+  }
+
+  function initUpdateCheck() {
+    if (!hasUpdateBridge) return;
+    syncUpdateCard();
+    setTimeout(checkForUpdate, 1500);
+  }
+
   function render() {
     document.documentElement.style.setProperty('--bg', state.bg);
     const label = headerLabel();
@@ -800,11 +864,12 @@
           '<div class="cal-head"><h2>' + label + '</h2></div>' +
           (state.view === 'month' ? monthView() : state.view === 'week' ? weekView() : yearView()) +
         '</section>' +
-        '<aside class="sidebar">' + catCard() + dayPanel() + categoryCard() + '</aside>' +
+        '<aside class="sidebar">' + catCard() + dayPanel() + categoryCard() + updateCard() + '</aside>' +
       '</main>' +
       (state.showCustomize ? customizeDialog() : '');
 
     updateCatUI();
+    syncUpdateCard();
   }
 
   /* ============================================================
@@ -957,6 +1022,10 @@
       buyAccessory(el.dataset.id);
     } else if (a === 'toggle-acc') {
       toggleAccessory(el.dataset.id);
+    } else if (a === 'check-update') {
+      checkForUpdate();
+    } else if (a === 'download-update') {
+      if (updateInfo.url) window.jahresplaner.openDownload(updateInfo.url);
     }
   });
 
@@ -1087,4 +1156,5 @@
   render();
   tick();
   setInterval(tick, 120);
+  initUpdateCheck();
 })();

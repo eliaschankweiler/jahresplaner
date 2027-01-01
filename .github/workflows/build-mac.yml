@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-mac:
@@ -34,3 +34,12 @@ jobs:
             dist/*.dmg
             dist/*.zip
           if-no-files-found: error
+
+      - name: Release auf GitHub anlegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Jahresplaner $VERSION" --notes "Neue Version $VERSION. Die App meldet das Update von selbst." --latest
+          gh release upload "$TAG" dist/*.dmg dist/*.zip --clobber

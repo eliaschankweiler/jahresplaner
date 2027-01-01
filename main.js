@@ -1,9 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, nativeImage, ipcMain, shell, net } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+
+const RELEASES_API = 'https://api.github.com/repos/eliaschankweiler/jahresplaner/releases/latest';
+const REPO_URL = 'https://github.com/eliaschankweiler/jahresplaner/';
 
 // Testmodus: startet ohne Fenster und schreibt das Ergebnis auf die Konsole.
 const SMOKE = process.env.JP_SMOKE === '1';
@@ -28,7 +31,8 @@ function createWindow(hidden) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js')
     }
   });
 
@@ -41,6 +45,69 @@ function createWindow(hidden) {
   });
 
   return win;
+}
+
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+  const pb = String(b).replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+function pickDownloadUrl(release, arch) {
+  const dmgs = (release.assets || []).filter(function (a) {
+    return a && typeof a.name === 'string' && /\.dmg$/i.test(a.name) && a.browser_download_url;
+  });
+  let asset = null;
+  if (arch === 'arm64') {
+    asset = dmgs.find(function (a) { return /arm64/i.test(a.name); }) || dmgs[0] || null;
+  } else {
+    asset = dmgs.find(function (a) { return !/arm64/i.test(a.name); }) || dmgs[0] || null;
+  }
+  return asset ? asset.browser_download_url : (release.html_url || REPO_URL + 'releases/latest');
+}
+
+async function checkForUpdate() {
+  const current = app.getVersion();
+  try {
+    const res = await net.fetch(RELEASES_API, {
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'Jahresplaner'
+      },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { ok: false, current: current };
+    const release = await res.json();
+    const latest = String(release.tag_name || '').replace(/^v/i, '');
+    if (!latest) return { ok: false, current: current };
+    return {
+      ok: true,
+      current: current,
+      latest: latest,
+      available: compareVersions(latest, current) > 0,
+      url: pickDownloadUrl(release, process.arch)
+    };
+  } catch (err) {
+    return { ok: false, current: current };
+  }
+}
+
+function registerUpdateHandlers() {
+  ipcMain.handle('update:check', function () {
+    return checkForUpdate();
+  });
+  ipcMain.handle('update:open', function (ev, url) {
+    if (typeof url === 'string' && url.indexOf(REPO_URL) === 0) {
+      shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
 }
 
 function buildMenu() {
@@ -110,6 +177,7 @@ function runSmokeTest() {
     out.canvasH = document.getElementById('cat-canvas').height;
     out.fontBody = document.fonts.check('16px "Pixelify Sans"');
     out.fontHead = document.fonts.check('16px "Press Start 2P"');
+    out.updateApi = !!(window.jahresplaner && typeof window.jahresplaner.checkUpdate === 'function');
     const f = document.getElementById('entry-form');
     f.elements.title.value = 'Smoke Test ToDo';
     f.elements.category.value = 'uni';
@@ -160,7 +228,7 @@ function runSmokeTest() {
       out.catsAfterAdd === 6 && out.newCatInSelect && out.catsAfterDelete === 5 &&
       out.modal && out.fur === 'grau' && out.bg === '#d6ebd9' && out.name === 'Tiger' &&
       out.renamedStatus && out.buyDisabled && out.modalClosed &&
-      out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead;
+      out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead && out.updateApi;
     return out;
   })()`;
 
@@ -240,6 +308,7 @@ function runSmokeTest() {
 
 app.whenReady().then(() => {
   buildMenu();
+  registerUpdateHandlers();
   if (SMOKE) {
     runSmokeTest();
     return;

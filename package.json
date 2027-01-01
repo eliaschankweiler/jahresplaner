@@ -1,7 +1,7 @@
 {
   "name": "jahresplaner",
   "productName": "Jahresplaner",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cozy Pixel-Art-Jahresplaner mit Katze Mausi",
   "author": "Elia",
   "license": "MIT",
@@ -27,6 +27,7 @@
       "style.css",
       "app.js",
       "main.js",
+      "preload.js",
       "assets/**",
       "build/icon.png"
     ],

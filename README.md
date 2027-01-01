@@ -12,7 +12,7 @@ Die App ist eine kleine Desktop-App (Electron) für macOS und Windows. Die Oberf
 - **Tagesplan:** Rechts stehen die Einträge des gewählten Tages und das Formular für neue Einträge.
 - **Mausi:** Die Katze hat eine Sättigung, die mit der Zeit sinkt (4 Punkte pro Stunde). **Jedes** abgehakte ToDo gibt 25 Punkte und macht Mausi glücklich (sie hüpft mit Herzchen). Unter 35 hat Mausi großen Hunger.
 
-Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es gibt kein Konto und kein Internet nötig.
+Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es gibt kein Konto und kein Internet nötig. Nur die Update-Prüfung fragt bei GitHub nach, ob es eine neue Version gibt.
 
 ## Projektstruktur
 
@@ -20,7 +20,8 @@ Alle Einträge und Mausis Zustand werden lokal auf dem Rechner gespeichert. Es g
 index.html            Grundgerüst der Oberfläche
 style.css             Aussehen (Farben, Layout, Pixel-Rahmen, Schriften)
 app.js                Die ganze App-Logik: Kalender, Einträge, Katze
-main.js               Electron-Start: Fenster, Menü, Testmodus
+main.js               Electron-Start: Fenster, Menü, Update-Prüfung, Testmodus
+preload.js            Brücke zwischen App und Update-Prüfung
 assets/fonts/         Die Pixel-Schriften (lokal, offline nutzbar)
 build/icon.png        App-Icon, erzeugt aus der Katze in app.js
 tools/make-icon.js    Erzeugt build/icon.png neu
@@ -64,8 +65,8 @@ npm run dist:mac
 
 Danach liegen in `dist/` zwei Dateien:
 
-- `Jahresplaner-1.0.0-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
-- `Jahresplaner-1.0.0-x64.dmg` für ältere Macs mit Intel-Prozessor
+- `Jahresplaner-1.0.1-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
+- `Jahresplaner-1.0.1.dmg` für ältere Macs mit Intel-Prozessor
 
 Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Programme-Ordner ziehen.
 
@@ -73,10 +74,23 @@ Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Progra
 
 Das Projekt enthält einen Bauplan für GitHub (`.github/workflows/build-mac.yml`).
 
-1. Projekt in ein GitHub-Repository hochladen (öffentlich oder privat).
+1. Projekt in ein öffentliches GitHub-Repository hochladen.
 2. Auf GitHub den Reiter **Actions** öffnen.
 3. Den Workflow **Mac-App bauen** auswählen und auf **Run workflow** klicken.
 4. Nach etwa 5 Minuten erscheint unter **Artifacts** das Paket `Jahresplaner-macOS`. Es enthält beide `.dmg`-Dateien.
+
+## Updates (neue Versionen)
+
+Die App prüft beim Start, ob es auf GitHub eine neue Version gibt. Der Kasten „Updates" rechts unten zeigt das Ergebnis. Mit Klick auf **Herunterladen** öffnet sich der Browser mit der passenden `.dmg`-Datei. Danach die neue App öffnen und die alte im Programme-Ordner ersetzen. Die Einträge bleiben erhalten.
+
+So kommt eine neue Version zu den Nutzern:
+
+1. In `package.json` bei `version` die Nummer erhöhen, zum Beispiel von `1.0.1` auf `1.0.2`.
+2. Änderungen committen und auf `main` pushen.
+3. GitHub Actions baut die App und legt automatisch ein Release `v1.0.2` mit den `.dmg`-Dateien an.
+4. Beim nächsten Start meldet die App das Update.
+
+Hinweis: Die Update-Prüfung braucht ein öffentliches Repository und Internet. Ohne Internet zeigt die App „Update-Prüfung gerade nicht möglich". Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
 
 ### Hinweis zur ersten Öffnung
 
