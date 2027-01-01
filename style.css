@@ -82,14 +82,23 @@ button { font-family: var(--font-body); }
 }
 
 .brand h1 {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+}
+
+.brand .period {
   font-family: var(--font-head);
-  font-size: 22px;
-  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.35;
+  margin: 0;
   color: var(--ink);
   text-shadow: 2px 2px 0 #f9c98f;
 }
-
-.brand .sub { font-size: 16px; color: var(--ink-soft); font-weight: 600; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .viewswitch, .nav { display: flex; gap: 6px; }
@@ -128,13 +137,6 @@ button { font-family: var(--font-body); }
   border: 3px solid var(--line);
   box-shadow: 5px 5px 0 var(--shadow);
   padding: 14px;
-}
-
-.cal-head h2 {
-  font-family: var(--font-head);
-  font-size: 15px;
-  line-height: 1.5;
-  margin: 2px 0 14px;
 }
 
 /* ---------- Month view ---------- */

@@ -66,8 +66,8 @@ npm run dist:mac
 
 Danach liegen in `dist/` zwei Dateien:
 
-- `Jahresplaner-1.0.2-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
-- `Jahresplaner-1.0.2.dmg` für ältere Macs mit Intel-Prozessor
+- `Jahresplaner-1.0.3-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
+- `Jahresplaner-1.0.3.dmg` für ältere Macs mit Intel-Prozessor
 
 Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Programme-Ordner ziehen.
 

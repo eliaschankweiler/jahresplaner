@@ -894,7 +894,7 @@
     const label = headerLabel();
     app.innerHTML =
       '<header class="topbar">' +
-        '<div class="brand"><h1>Jahresplaner</h1><span class="sub">für deinen Unialltag</span></div>' +
+        '<div class="brand"><h1>Jahresplaner</h1><p class="period" id="period-label">' + esc(label) + '</p></div>' +
         '<div class="controls">' +
           '<div class="viewswitch" role="group" aria-label="Ansicht">' +
             ['week', 'month', 'year'].map(function (v) {
@@ -912,7 +912,6 @@
       '</header>' +
       '<main class="layout">' +
         '<section class="card calendar" aria-label="Kalender">' +
-          '<div class="cal-head"><h2>' + label + '</h2></div>' +
           (state.view === 'month' ? monthView() : state.view === 'week' ? weekView() : yearView()) +
         '</section>' +
         '<aside class="sidebar">' + catCard() + dayPanel() + categoryCard() + updateCard() + '</aside>' +

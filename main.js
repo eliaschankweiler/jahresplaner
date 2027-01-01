@@ -178,6 +178,9 @@ function runSmokeTest() {
     out.fontBody = document.fonts.check('16px "Pixelify Sans"');
     out.fontHead = document.fonts.check('16px "Press Start 2P"');
     out.updateApi = !!(window.jahresplaner && typeof window.jahresplaner.checkUpdate === 'function');
+    const periodEl = document.getElementById('period-label');
+    out.period = periodEl ? periodEl.textContent : '';
+    out.noSubtitle = document.querySelector('.brand .sub') === null;
     const f = document.getElementById('entry-form');
     f.elements.title.value = 'Smoke Test ToDo';
     f.elements.category.value = 'uni';
@@ -258,6 +261,7 @@ function runSmokeTest() {
       out.modal && out.fur === 'grau' && out.bg === '#d6ebd9' && out.name === 'Tiger' &&
       out.renamedStatus && out.buyDisabled && out.modalClosed &&
       out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead && out.updateApi &&
+      out.noSubtitle && out.period.indexOf('2027') >= 0 && out.period.indexOf('Unialltag') < 0 &&
       out.timeDisabled && out.multiEnd && out.multiAllDay && out.multiChips === 3 && out.multiMeta && out.midHasEntry && out.weekHasMulti;
     return out;
   })()`;
