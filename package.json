@@ -11,8 +11,8 @@
     "start": "electron .",
     "smoke": "cross-env JP_SMOKE=1 electron .",
     "icon": "node tools/make-icon.js",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
   },
   "devDependencies": {
     "cross-env": "^7.0.3",
