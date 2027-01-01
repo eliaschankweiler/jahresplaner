@@ -113,6 +113,34 @@
       typeof e.title === 'string' && e.title.length > 0;
   }
 
+  // Ein Eintrag gilt von date bis endDate. endDate fehlt bei alten Daten: dann ein Tag.
+  function normEntry(e) {
+    const start = e.date;
+    const end = (isYmd(e.endDate) && e.endDate >= start) ? e.endDate : start;
+    const allDay = !!e.allDay;
+    const time = allDay ? '' : (typeof e.time === 'string' ? e.time.slice(0, 5) : '');
+    return {
+      id: e.id,
+      date: start,
+      endDate: end,
+      allDay: allDay,
+      title: e.title,
+      time: time,
+      category: e.category,
+      type: e.type === 'termin' ? 'termin' : 'todo',
+      done: !!e.done
+    };
+  }
+
+  function isMultiDay(e) {
+    return (e.endDate || e.date) !== e.date;
+  }
+
+  function shortDate(key) {
+    const d = parseYmd(key);
+    return d.getDate() + '.' + (d.getMonth() + 1) + '.';
+  }
+
   function validCategories(list) {
     const out = [];
     (Array.isArray(list) ? list : []).forEach(function (c) {
@@ -163,7 +191,7 @@
       const s = JSON.parse(raw);
       const cats = validCategories(s.categories);
       const st = {
-        entries: Array.isArray(s.entries) ? s.entries.filter(validEntry) : [],
+        entries: Array.isArray(s.entries) ? s.entries.filter(validEntry).map(normEntry) : [],
         categories: cats.length ? cats : d.categories,
         bg: isHex(s.bg) ? s.bg.toLowerCase() : d.bg,
         cat: validCat(s.cat, d),
@@ -196,8 +224,11 @@
 
   function entriesOn(dateKey) {
     return state.entries
-      .filter(function (e) { return e.date === dateKey; })
+      .filter(function (e) { return e.date <= dateKey && dateKey <= (e.endDate || e.date); })
       .sort(function (a, b) {
+        const aa = a.allDay ? 0 : 1;
+        const ab = b.allDay ? 0 : 1;
+        if (aa !== ab) return aa - ab;
         const ta = a.time || '99:99';
         const tb = b.time || '99:99';
         if (ta !== tb) return ta < tb ? -1 : 1;
@@ -525,7 +556,8 @@
     const c = catOf(e);
     const done = e.type === 'todo' && e.done;
     const mark = e.type === 'todo' ? (done ? '✓ ' : '□ ') : '';
-    return '<span class="chip' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
+    const multi = isMultiDay(e) ? ' multi' : '';
+    return '<span class="chip' + (done ? ' done' : '') + multi + '" title="' + esc(spanLabel(e)) + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
       mark + esc(e.title) + '</span>';
   }
 
@@ -563,11 +595,12 @@
   function weekEntryHTML(e) {
     const c = catOf(e);
     const done = e.type === 'todo' && e.done;
-    return '<div class="wentry' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
+    const prefix = e.allDay ? '<em>ganztägig</em> ' : (e.time ? '<em>' + esc(e.time) + '</em> ' : '');
+    return '<div class="wentry' + (done ? ' done' : '') + (isMultiDay(e) ? ' multi' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.26) + '">' +
       (e.type === 'todo'
         ? '<button type="button" class="tick" data-action="toggle-done" data-id="' + e.id + '" aria-label="Erledigt abhaken">' + (done ? '✓' : '') + '</button>'
         : '') +
-      '<span class="wtitle">' + (e.time ? '<em>' + esc(e.time) + '</em> ' : '') + esc(e.title) +
+      '<span class="wtitle">' + prefix + esc(e.title) +
       '</span></div>';
   }
 
@@ -639,9 +672,21 @@
       '</section>';
   }
 
+  function spanLabel(e) {
+    const parts = [];
+    if (isMultiDay(e)) parts.push(shortDate(e.date) + ' – ' + shortDate(e.endDate));
+    if (e.allDay) parts.push('ganztägig');
+    else if (e.time) parts.push(e.time);
+    return parts.join(' · ');
+  }
+
   function entryRowHTML(e) {
     const c = catOf(e);
     const done = e.type === 'todo' && e.done;
+    const when = [];
+    if (isMultiDay(e)) when.push('<span class="edate">' + esc(shortDate(e.date) + ' – ' + shortDate(e.endDate)) + '</span>');
+    if (e.allDay) when.push('<span class="etime">ganztägig</span>');
+    else if (e.time) when.push('<span class="etime">' + esc(e.time) + '</span>');
     return '<li class="entry' + (done ? ' done' : '') + '" style="--c:' + c.color + ';--t:' + tint(c.color, 0.24) + '">' +
       (e.type === 'todo'
         ? '<button type="button" class="tick" data-action="toggle-done" data-id="' + e.id + '" aria-label="Erledigt abhaken">' + (done ? '✓' : '') + '</button>'
@@ -650,7 +695,7 @@
         '<div class="etitle">' + esc(e.title) + '</div>' +
         '<div class="emeta">' +
           '<span class="badge" style="--c:' + c.color + '">' + esc(c.label) + '</span>' +
-          (e.time ? '<span class="etime">' + esc(e.time) + '</span>' : '') +
+          when.join('') +
         '</div>' +
       '</div>' +
       '<button type="button" class="del" data-action="delete-entry" data-id="' + e.id + '" aria-label="Eintrag löschen">×</button>' +
@@ -671,7 +716,13 @@
         '<label class="field"><span>Titel</span><input name="title" type="text" maxlength="80" placeholder="z. B. Vorlesung Mathe" required></label>' +
         '<div class="row2">' +
           '<label class="field"><span>Datum</span><input name="date" type="date" value="' + key + '" required></label>' +
+          '<label class="field"><span>Bis (optional)</span><input name="endDate" type="date"></label>' +
+        '</div>' +
+        '<div class="row2">' +
           '<label class="field"><span>Uhrzeit</span><input name="time" type="time"></label>' +
+          '<label class="field checkfield"><span>&nbsp;</span>' +
+            '<span class="checkwrap"><input name="allDay" type="checkbox"> Ganztägig</span>' +
+          '</label>' +
         '</div>' +
         '<div class="row2">' +
           '<label class="field"><span>Bereich</span><select name="category">' +
@@ -1083,6 +1134,26 @@
       }
       return;
     }
+    const allDayEl = ev.target.closest('#entry-form [name="allDay"]');
+    if (allDayEl) {
+      const f = ev.target.closest('#entry-form');
+      const timeEl = f && f.elements.time;
+      if (timeEl) {
+        timeEl.disabled = allDayEl.checked;
+        if (allDayEl.checked) timeEl.value = '';
+      }
+      return;
+    }
+    const dateEl = ev.target.closest('#entry-form [name="date"]');
+    if (dateEl) {
+      const f = ev.target.closest('#entry-form');
+      const endEl = f && f.elements.endDate;
+      if (endEl) {
+        endEl.min = dateEl.value;
+        if (endEl.value && endEl.value < dateEl.value) endEl.value = dateEl.value;
+      }
+      return;
+    }
     const bgEl = ev.target.closest('[data-bg-color]');
     if (bgEl) {
       if (isHex(bgEl.value)) {
@@ -1127,16 +1198,21 @@
     const type = fd.get('type') === 'termin' ? 'termin' : 'todo';
     const chosen = findCat(fd.get('category'));
     const catKey = (chosen || state.categories[0]).id;
+    const allDay = fd.get('allDay') === 'on';
+    const endRaw = String(fd.get('endDate') || '');
+    const endDate = (isYmd(endRaw) && endRaw >= date) ? endRaw : date;
 
-    state.entries.push({
+    state.entries.push(normEntry({
       id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       date: date,
+      endDate: endDate,
+      allDay: allDay,
       title: title.slice(0, 80),
-      time: String(fd.get('time') || '').slice(0, 5),
+      time: allDay ? '' : String(fd.get('time') || '').slice(0, 5),
       category: catKey,
       type: type,
       done: false
-    });
+    }));
 
     state.selected = date;
     if (state.view === 'week') state.cursor = startOfWeek(date);

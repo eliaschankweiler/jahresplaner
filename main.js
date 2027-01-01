@@ -219,7 +219,36 @@ function runSmokeTest() {
     out.buyDisabled = document.querySelector('[data-action=buy-acc]').disabled;
     document.querySelector('.modal-head [data-action=close-customize]').click();
     out.modalClosed = !document.querySelector('.modal');
+    // Mehrtägiger, ganztägiger Termin
+    const f2 = document.getElementById('entry-form');
+    const tkey = f2.elements.date.value;
+    const p = tkey.split('-').map(Number);
+    const fmtD = function (n) {
+      const x = new Date(p[0], p[1] - 1, p[2] + n);
+      return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    };
+    const ekey = fmtD(2);
+    f2.elements.title.value = 'Klausurphase';
+    f2.elements.date.value = tkey;
+    f2.elements.endDate.value = ekey;
+    f2.elements.allDay.checked = true;
+    f2.elements.allDay.dispatchEvent(new Event('change', { bubbles: true }));
+    out.timeDisabled = f2.elements.time.disabled;
+    f2.elements.category.value = 'uni';
+    f2.elements.type.value = 'termin';
+    f2.requestSubmit();
+    stored = JSON.parse(localStorage.getItem('jahresplaner-v1'));
+    const me = stored.entries[stored.entries.length - 1];
+    out.multiEnd = me.endDate === ekey;
+    out.multiAllDay = me.allDay === true && me.time === '';
+    out.multiChips = Array.from(document.querySelectorAll('.chip')).filter(function (ch) { return ch.textContent.indexOf('Klausurphase') >= 0; }).length;
+    out.multiMeta = Array.from(document.querySelectorAll('.entrylist .edate')).some(function (x) { return x.textContent.indexOf('–') >= 0; }) &&
+      Array.from(document.querySelectorAll('.entrylist .etime')).some(function (x) { return x.textContent === 'ganztägig'; });
+    const midCell = document.querySelector('.daycell[data-date="' + fmtD(1) + '"]');
+    if (midCell) midCell.click();
+    out.midHasEntry = Array.from(document.querySelectorAll('.entrylist .etitle')).some(function (x) { return x.textContent === 'Klausurphase'; });
     document.querySelector('[data-action=view][data-view=week]').click();
+    out.weekHasMulti = Array.from(document.querySelectorAll('.wentry .wtitle')).some(function (x) { return x.textContent.indexOf('Klausurphase') >= 0; });
     out.weekCols = document.querySelectorAll('.weekcol').length;
     document.querySelector('[data-action=view][data-view=year]').click();
     out.months = document.querySelectorAll('.ymonth').length;
@@ -228,7 +257,8 @@ function runSmokeTest() {
       out.catsAfterAdd === 6 && out.newCatInSelect && out.catsAfterDelete === 5 &&
       out.modal && out.fur === 'grau' && out.bg === '#d6ebd9' && out.name === 'Tiger' &&
       out.renamedStatus && out.buyDisabled && out.modalClosed &&
-      out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead && out.updateApi;
+      out.weekCols === 7 && out.months === 12 && out.fontBody && out.fontHead && out.updateApi &&
+      out.timeDisabled && out.multiEnd && out.multiAllDay && out.multiChips === 3 && out.multiMeta && out.midHasEntry && out.weekHasMulti;
     return out;
   })()`;
 

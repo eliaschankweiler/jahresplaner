@@ -8,6 +8,7 @@ Die App ist eine kleine Desktop-App (Electron) für macOS und Windows. Die Oberf
 
 - **Drei Ansichten:** Woche, Monat und Jahr, umschaltbar oben rechts. Dazu „Heute" und Blättern mit den Pfeilen.
 - **Einträge:** Titel, Datum, Uhrzeit, Bereich und Art (ToDo oder Termin).
+- **Mehrtägig und ganztägig:** Unter „Bis (optional)" ein Enddatum wählen, dann gilt der Eintrag für alle Tage dazwischen. Mit „Ganztägig" entfällt die Uhrzeit. Der Eintrag erscheint an jedem Tag der Zeitspanne in Monat, Woche und Jahr.
 - **Bereiche bearbeitbar:** Im Kasten „Bereiche" rechts unten kann man Bereiche umbenennen, umfärben, löschen und neue anlegen. Der letzte Bereich lässt sich nicht löschen. Wird ein Bereich gelöscht, wandern seine Einträge in den ersten Bereich.
 - **Tagesplan:** Rechts stehen die Einträge des gewählten Tages und das Formular für neue Einträge.
 - **Mausi:** Die Katze hat eine Sättigung, die mit der Zeit sinkt (4 Punkte pro Stunde). **Jedes** abgehakte ToDo gibt 25 Punkte und macht Mausi glücklich (sie hüpft mit Herzchen). Unter 35 hat Mausi großen Hunger.
@@ -65,8 +66,8 @@ npm run dist:mac
 
 Danach liegen in `dist/` zwei Dateien:
 
-- `Jahresplaner-1.0.1-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
-- `Jahresplaner-1.0.1.dmg` für ältere Macs mit Intel-Prozessor
+- `Jahresplaner-1.0.2-arm64.dmg` für Macs mit Apple-Chip (M1, M2, M3 …)
+- `Jahresplaner-1.0.2.dmg` für ältere Macs mit Intel-Prozessor
 
 Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Programme-Ordner ziehen.
 
@@ -85,9 +86,9 @@ Die App prüft beim Start, ob es auf GitHub eine neue Version gibt. Der Kasten �
 
 So kommt eine neue Version zu den Nutzern:
 
-1. In `package.json` bei `version` die Nummer erhöhen, zum Beispiel von `1.0.1` auf `1.0.2`.
+1. In `package.json` bei `version` die Nummer erhöhen, zum Beispiel von `1.0.2` auf `1.0.3`.
 2. Änderungen committen und auf `main` pushen.
-3. GitHub Actions baut die App und legt automatisch ein Release `v1.0.2` mit den `.dmg`-Dateien an.
+3. GitHub Actions baut die App und legt automatisch ein Release `v1.0.3` mit den `.dmg`-Dateien an.
 4. Beim nächsten Start meldet die App das Update.
 
 Hinweis: Die Update-Prüfung braucht ein öffentliches Repository und Internet. Ohne Internet zeigt die App „Update-Prüfung gerade nicht möglich". Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
