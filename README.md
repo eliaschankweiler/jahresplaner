@@ -73,25 +73,26 @@ Diese Datei auf den Mac der Freundin kopieren, öffnen und die App in den Progra
 
 ### Weg 2: Ohne Mac, über GitHub
 
-Das Projekt enthält einen Bauplan für GitHub (`.github/workflows/build-mac.yml`).
+Das Projekt enthält einen Bauplan für GitHub (`.github/workflows/build-mac.yml`). Er läuft nur von Hand, nicht bei jedem Push. So wird nicht bei jeder Änderung eine neue Version veröffentlicht.
 
-1. Projekt in ein öffentliches GitHub-Repository hochladen.
+1. Das Projekt liegt im privaten GitHub-Repository `eliaschankweiler/jahresplaner`.
 2. Auf GitHub den Reiter **Actions** öffnen.
 3. Den Workflow **Mac-App bauen** auswählen und auf **Run workflow** klicken.
 4. Nach etwa 5 Minuten erscheint unter **Artifacts** das Paket `Jahresplaner-macOS`. Es enthält beide `.dmg`-Dateien.
+5. Der Workflow legt zusätzlich ein Release `v<version>` mit denselben Dateien an.
 
 ## Updates (neue Versionen)
 
 Die App prüft beim Start, ob es auf GitHub eine neue Version gibt. Der Kasten „Updates" rechts unten zeigt das Ergebnis. Mit Klick auf **Herunterladen** öffnet sich der Browser mit der passenden `.dmg`-Datei. Danach die neue App öffnen und die alte im Programme-Ordner ersetzen. Die Einträge bleiben erhalten.
 
-So kommt eine neue Version zu den Nutzern:
+So kommt eine neue Version zu den Nutzern (nur wenn man wirklich veröffentlichen will):
 
-1. In `package.json` bei `version` die Nummer erhöhen, zum Beispiel von `1.0.2` auf `1.0.3`.
-2. Änderungen committen und auf `main` pushen.
-3. GitHub Actions baut die App und legt automatisch ein Release `v1.0.3` mit den `.dmg`-Dateien an.
-4. Beim nächsten Start meldet die App das Update.
+1. In `package.json` bei `version` die Nummer erhöhen, zum Beispiel von `1.0.3` auf `1.0.4`.
+2. Änderungen committen und auf `main` pushen. Es wird dabei nichts gebaut oder veröffentlicht.
+3. Auf GitHub unter **Actions** den Workflow **Mac-App bauen** von Hand starten (**Run workflow**).
+4. GitHub Actions baut die App und legt ein Release `v1.0.4` mit den `.dmg`-Dateien an.
 
-Hinweis: Die Update-Prüfung braucht ein öffentliches Repository und Internet. Ohne Internet zeigt die App „Update-Prüfung gerade nicht möglich". Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
+Hinweis: Die Update-Prüfung in der App braucht ein **öffentliches** Repository und Internet. Das Repository ist jetzt privat. Deshalb meldet die installierte App beim Start „Update-Prüfung gerade nicht möglich". Neue Versionen holt man dann von Hand: die `.dmg`-Datei auf GitHub herunterladen (dafür bei GitHub anmelden) und die App im Programme-Ordner ersetzen. Ein Ein-Klick-Update, das die App selbst austauscht, geht nur mit einem Apple-Entwicklerkonto (99 $ pro Jahr), weil macOS nur signierte Updates zulässt.
 
 ### Hinweis zur ersten Öffnung
 
